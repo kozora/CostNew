@@ -42,8 +42,9 @@ if [ ! -d "$APP_PATH" ]; then
   exit 1
 fi
 
-OUT_DIR="${1:-build/ios/ipa}"
-mkdir -p "$OUT_DIR"
+OUT_DIR_INPUT="${1:-build/ios/ipa}"
+mkdir -p "$OUT_DIR_INPUT"
+OUT_DIR="$(cd "$OUT_DIR_INPUT" && pwd)"
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 mkdir -p "$WORK_DIR/Payload"
@@ -55,5 +56,5 @@ rm -f "$OUT_FILE"
   cd "$WORK_DIR"
   zip -qry "$OUT_FILE" Payload
 )
-echo "==> 未签名 IPA 已生成：$APP_DIR/$OUT_FILE"
+echo "==> 未签名 IPA 已生成：$OUT_FILE"
 echo "下一步：用你的证书签名，例如 Xcode 打开 ios/Runner.xcworkspace 配置 Team 后 Product > Archive，或使用 zsign/重签工具。"
