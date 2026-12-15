@@ -366,7 +366,15 @@ class _ScreenshotRecognizePageState extends State<ScreenshotRecognizePage> {
           ],
         ),
       );
-      if (proceed != true) return;
+      if (proceed != true) {
+        // 用户取消保存：清理刚才为本次保存复制的截图，避免遗留孤儿文件
+        for (final path in imagePaths) {
+          try {
+            await File(path).delete();
+          } catch (_) {}
+        }
+        return;
+      }
     }
     appState.addTransaction(tx);
     final sourceText = _titleCtrl.text.trim().isNotEmpty

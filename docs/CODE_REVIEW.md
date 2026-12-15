@@ -38,3 +38,4 @@
 - ScreenshotImportPage 导入前逐条查重，重复则跳过并提示「已导入 X 条，跳过 Y 条重复账单」；全部重复时显示「所选 N 条账单已导入过，未重复导入」。
 - ScreenshotRecognizePage 单张截图保存时如发现重复，弹窗「可能重复导入 → 返回修改 / 仍要保存」。
 - 新增 2 个回归测试，flutter test 117 passed。
+- Android 发布改为持久签名：CI 从 GitHub Secrets 解码自签名 keystore（ANDROID_KEYSTORE_BASE64 / PASSWORD / ALIAS / KEY_PASSWORD），后续版本可直接覆盖安装；无 secret 的本地构建回退 debug 签名。

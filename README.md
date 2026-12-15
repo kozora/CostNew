@@ -202,3 +202,4 @@ bash scripts/build_unsigned_ipa.sh
 - 更新后记录 currencyRatesUpdatedAt / currencyRatesSource；测试见 test/exchange_rate_service_test.dart。
 - 代码审查：docs/CODE_REVIEW.md
 - 重复导入保护：模板导入/截图批量导入自动跳过重复行并提示；单张截图保存遇到可能重复会弹窗确认。
+- Android 签名：GitHub Actions 使用持久 release keystore（存在仓库 Secrets），同一签名可覆盖升级；本地 debug 构建仍回退 debug key。
