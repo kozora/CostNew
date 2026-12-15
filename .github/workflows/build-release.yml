@@ -10,10 +10,6 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: build-release-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   ios:
     name: Build iOS IPA (unsigned)
