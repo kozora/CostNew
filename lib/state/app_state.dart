@@ -1034,6 +1034,45 @@ class AppState extends ChangeNotifier {
   // 交易 CRUD
   // ---------------------------------------------------------------------------
 
+  /// 重复导入判定的指纹：同一账本、同类型、同金额、同币种、同一天、同账户、同备注。
+  static String transactionFingerprint(TransactionRecord t) {
+    final d = DateTime.fromMillisecondsSinceEpoch(t.dateMs);
+    final day =
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    String norm(String? s) =>
+        (s ?? '').trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    final accounts = t.type == TxType.transfer
+        ? '${t.fromAccountId ?? ''}>${t.toAccountId ?? ''}'
+        : (t.accountId ?? '');
+    final tags = [...t.tags]..sort();
+    return [
+      t.bookId,
+      t.type.name,
+      t.amountCents,
+      t.currency,
+      day,
+      accounts,
+      norm(t.note),
+      norm(t.merchant),
+      t.discountCents,
+      t.feeCents,
+      tags.join(','),
+    ].join('|');
+  }
+
+  /// 返回 live 交易中与 candidate 指纹相同的已存在账单。
+  List<TransactionRecord> findDuplicateTransactions(
+    TransactionRecord candidate,
+  ) {
+    final fp = transactionFingerprint(candidate);
+    return liveTransactions
+        .where((t) => transactionFingerprint(t) == fp)
+        .toList();
+  }
+
+  bool hasDuplicateTransaction(TransactionRecord candidate) =>
+      findDuplicateTransactions(candidate).isNotEmpty;
+
   void addTransaction(TransactionRecord tx) {
     data.transactions.add(tx);
     _changed();

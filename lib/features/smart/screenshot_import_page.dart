@@ -144,6 +144,7 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
     }
     final bookId = _bookId ?? appState.currentBookId;
     var count = 0;
+    var duplicateCount = 0;
     String? firstError;
     for (final row in selected) {
       final amount = parseMoneyToCents(row.amountCtrl.text);
@@ -175,32 +176,44 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
       }
 
       final ts = appState.nowMs();
-      appState.addTransaction(
-        TransactionRecord(
-          id: appState.newId(),
-          bookId: bookId,
-          type: row.bill.type,
-          amountCents: amount,
-          discountCents: row.bill.discountCents ?? 0,
-          categoryId: top?.id,
-          subCategoryId: sub?.id,
-          accountId: row.bill.type == TxType.transfer ? null : accId,
-          note: title,
-          merchant: row.bill.merchant ?? (title.isEmpty ? null : title),
-          dateMs: dt.millisecondsSinceEpoch,
-          timezoneOffsetMinutes: dt.timeZoneOffset.inMinutes,
-          source: 'screenshot_import',
-          createdAt: ts,
-          updatedAt: ts,
-        ),
+      final candidate = TransactionRecord(
+        id: appState.newId(),
+        bookId: bookId,
+        type: row.bill.type,
+        amountCents: amount,
+        discountCents: row.bill.discountCents ?? 0,
+        categoryId: top?.id,
+        subCategoryId: sub?.id,
+        accountId: row.bill.type == TxType.transfer ? null : accId,
+        note: title,
+        merchant: row.bill.merchant ?? (title.isEmpty ? null : title),
+        dateMs: dt.millisecondsSinceEpoch,
+        timezoneOffsetMinutes: dt.timeZoneOffset.inMinutes,
+        source: 'screenshot_import',
+        createdAt: ts,
+        updatedAt: ts,
       );
+      if (appState.hasDuplicateTransaction(candidate)) {
+        duplicateCount++;
+        continue;
+      }
+      appState.addTransaction(candidate);
       count++;
     }
     if (count == 0) {
-      _snack(firstError ?? '没有可导入的账单');
+      if (duplicateCount > 0) {
+        setState(() => _message = '所选 $duplicateCount 条账单已导入过，未重复导入');
+        _snack('所选 $duplicateCount 条账单已导入过，未重复导入');
+      } else {
+        _snack(firstError ?? '没有可导入的账单');
+      }
       return;
     }
-    _snack('已导入 $count 条账单');
+    if (duplicateCount > 0) {
+      _snack('已导入 $count 条，跳过 $duplicateCount 条重复账单');
+    } else {
+      _snack('已导入 $count 条账单');
+    }
     Navigator.of(context).pop(true);
   }
 

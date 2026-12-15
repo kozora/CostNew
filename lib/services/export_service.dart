@@ -205,8 +205,13 @@ class TemplateParseResult {
 
 class TemplateImportResult {
   final int imported;
+  final int skippedDuplicates;
   final List<String> errors;
-  const TemplateImportResult({required this.imported, required this.errors});
+  const TemplateImportResult({
+    required this.imported,
+    this.skippedDuplicates = 0,
+    required this.errors,
+  });
 }
 
 class TemplateImportService {
@@ -326,9 +331,11 @@ class TemplateImportService {
 
   static TemplateImportResult importRows(
     List<Map<String, String>> rows,
-    AppState state,
-  ) {
+    AppState state, {
+    bool skipDuplicates = true,
+  }) {
     var imported = 0;
+    var skippedDuplicates = 0;
     final errors = <String>[];
     final book = state.currentBook;
     final now = DateTime.now();
@@ -446,6 +453,10 @@ class TemplateImportService {
           createdAt: ts,
           updatedAt: ts,
         );
+        if (skipDuplicates && state.hasDuplicateTransaction(tx)) {
+          skippedDuplicates++;
+          continue;
+        }
         state.addTransaction(tx);
         imported++;
       } catch (e) {
@@ -455,6 +466,10 @@ class TemplateImportService {
         errors.add('第$lineNo行: $msg');
       }
     }
-    return TemplateImportResult(imported: imported, errors: errors);
+    return TemplateImportResult(
+      imported: imported,
+      skippedDuplicates: skippedDuplicates,
+      errors: errors,
+    );
   }
 }

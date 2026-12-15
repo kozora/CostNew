@@ -2,7 +2,7 @@
 
 日期：2026-12-16
 范围：lib/state、lib/models、lib/services、lib/features（交易编辑、智能截屏/解析、币种汇率、统计、预算、分期、周期等）
-方法：flutter analyze（0 error / 0 warning / 27 info，均为 Flutter 3.50 的 flutter/material 弃用提示与风格 info）+ flutter test（115 项全过）+ 手工静态审查。
+方法：flutter analyze（0 error / 0 warning / 26 info，均为 Flutter 3.50 的 flutter/material 弃用提示与风格 info）+ flutter test（115 项全过）+ 手工静态审查。
 
 ## 结论
 
@@ -29,4 +29,12 @@
 ## 验证
 
 - `flutter analyze`: 0 error, 0 warning, 27 info。
-- `flutter test --concurrency=4`: 115 passed（新增 test/exchange_rate_service_test.dart 6 项：解析反转、主接口、fallback、AppState 写回、NaN 拒绝）。
+- `flutter test --concurrency=4`: 117 passed（新增 test/exchange_rate_service_test.dart 6 项：解析反转、主接口、fallback、AppState 写回、NaN 拒绝）。
+
+## 2026-12-16 第二轮：重复导入修复
+
+- 新增 AppState.transactionFingerprint / findDuplicateTransactions：同账本+同类型+同金额+同币种+同一天+同账户+同备注+优惠/手续费+标签相同视为重复。
+- TemplateImportService.importRows 新增 skippedDuplicates 计数，重复行自动跳过；DataPage 确认框加重复判定说明，导入结果提示「跳过 N 条重复导入（已导入过）」。
+- ScreenshotImportPage 导入前逐条查重，重复则跳过并提示「已导入 X 条，跳过 Y 条重复账单」；全部重复时显示「所选 N 条账单已导入过，未重复导入」。
+- ScreenshotRecognizePage 单张截图保存时如发现重复，弹窗「可能重复导入 → 返回修改 / 仍要保存」。
+- 新增 2 个回归测试，flutter test 117 passed。

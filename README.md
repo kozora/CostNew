@@ -110,7 +110,7 @@ flutter test
 
 - **iOS**：`cd ios && pod install`（如使用 CocoaPods 插件），然后用 Xcode 打开 `ios/Runner.xcworkspace`，设置自己的 Team/Bundle ID 后签名运行。`Info.plist` 已配置 URL Scheme `icost`、相册/相机/麦克风/语音/定位/Face ID 权限文案与 DeepLinking 关闭（交由 app_links 处理）。Google ML Kit 通过 Swift Package Manager 引入，Flutter 3.50 新工程默认启用。
 - **Android**：`cd android && ./gradlew assembleDebug` 或 `flutter build apk --debug`。MainActivity 已实现图片/文本分享接收；Manifest 已配置 `icost://`、分享 Intent Filter 与所需权限。
-- 本环境为 Linux，无法本地编译 iOS/Android 原生壳；Dart 层已通过 `flutter analyze`（0 error）与全部 115 项测试。
+- 本环境为 Linux，无法本地编译 iOS/Android 原生壳；Dart 层已通过 `flutter analyze`（0 error）与全部 117 项测试。
 
 ## 4. 代码结构
 
@@ -150,7 +150,7 @@ lib/
 ## 6. 验证记录
 
 - `flutter analyze`：0 error（仅 Flutter 3.50 弃用提示等 info）。
-- `flutter test`：115 项测试全部通过（AppState 核心、URL Scheme、退款/报销/分期/周期/预算、模板导入、全部页面 smoke、智能解析/文本/列表/AI JSON 解析）。
+- `flutter test`：117 项测试全部通过（AppState 核心、URL Scheme、退款/报销/分期/周期/预算、模板导入、全部页面 smoke、智能解析/文本/列表/AI JSON 解析）。
 - 典型测试覆盖：账款余额与优惠/退款/组合支付、部分报销/补齐/取消、分期本金利息尾期差额、账单分期本金转账+利息支出、周期补账、分类预算与退款冲减、账户尾号/文本匹配与学习映射、URL 参数解析与错误处理、CSV 模板导入自动建分类/账户。
 
 ## 7. 已知限制与后续建议
@@ -201,3 +201,4 @@ bash scripts/build_unsigned_ipa.sh
 - 口径反转：接口返回 1 CNY = X 外币 → App 使用 1 外币 = 1/X CNY；仅写入 kSupportedCurrencies。
 - 更新后记录 currencyRatesUpdatedAt / currencyRatesSource；测试见 test/exchange_rate_service_test.dart。
 - 代码审查：docs/CODE_REVIEW.md
+- 重复导入保护：模板导入/截图批量导入自动跳过重复行并提示；单张截图保存遇到可能重复会弹窗确认。

@@ -347,6 +347,27 @@ class _ScreenshotRecognizePageState extends State<ScreenshotRecognizePage> {
       createdAt: now,
       updatedAt: now,
     );
+    final duplicates = appState.findDuplicateTransactions(tx);
+    if (duplicates.isNotEmpty) {
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('可能重复导入'),
+          content: Text('已存在 ${duplicates.length} 条同日、同金额、同账户的账单。仍要继续保存吗？'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('返回修改'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('仍要保存'),
+            ),
+          ],
+        ),
+      );
+      if (proceed != true) return;
+    }
     appState.addTransaction(tx);
     final sourceText = _titleCtrl.text.trim().isNotEmpty
         ? _titleCtrl.text.trim()

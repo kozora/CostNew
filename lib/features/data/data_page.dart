@@ -120,6 +120,14 @@ class _DataPageState extends State<DataPage> {
                 Text(
                   '共 ${parsed.rows.length} 行，将导入当前账本「${app.currentBook.name}」。',
                 ),
+                const SizedBox(height: 4),
+                Text(
+                  '若某行与已有账单同一天、同类型、同金额、同账户、同备注，将自动跳过并提示重复导入。',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                  ),
+                ),
                 if (parsed.errors.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Text(
@@ -151,13 +159,16 @@ class _DataPageState extends State<DataPage> {
       );
       if (ok != true) return;
       final result = TemplateImportService.importRows(parsed.rows, app);
-      _dialog(
-        '导入完成',
-        '成功导入 ${result.imported} 笔账单。' +
-            (result.errors.isEmpty
-                ? ''
-                : '\n\n失败 ${result.errors.length} 条：\n${result.errors.take(20).join('\n')}'),
-      );
+      final detail = StringBuffer('成功导入 ${result.imported} 笔账单。');
+      if (result.skippedDuplicates > 0) {
+        detail.write('\n跳过 ${result.skippedDuplicates} 条重复导入（已导入过）。');
+      }
+      if (result.errors.isNotEmpty) {
+        detail.write(
+          '\n\n失败 ${result.errors.length} 条：\n${result.errors.take(20).join('\n')}',
+        );
+      }
+      _dialog('导入完成', detail.toString());
     } catch (e) {
       _snack('模板导入失败：$e');
     }

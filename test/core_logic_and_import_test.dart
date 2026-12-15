@@ -226,4 +226,61 @@ void main() {
     expect(badDate.errors.first, contains('日期格式不正确'));
     await dir.delete(recursive: true);
   });
+
+  test('模板导入：重复导入被识别并跳过', () async {
+    final app = await makeApp();
+    final rows = [
+      {
+        '日期': '2026-12-15',
+        '类型': '支出',
+        '一级分类': '餐饮',
+        '二级分类': '午餐',
+        '账户1': '支付宝',
+        '备注': '重复午饭',
+        '金额': '25.5',
+        '货币': 'CNY',
+      },
+      {
+        '日期': '2026-12-15',
+        '类型': '支出',
+        '一级分类': '餐饮',
+        '二级分类': '午餐',
+        '账户1': '支付宝',
+        '备注': '重复午饭',
+        '金额': '25.5',
+        '货币': 'CNY',
+      },
+    ];
+    final first = TemplateImportService.importRows(rows, app);
+    expect(first.imported, 1);
+    expect(first.skippedDuplicates, 1);
+    expect(app.transactionsForBook().length, 1);
+
+    final second = TemplateImportService.importRows(rows, app);
+    expect(second.imported, 0);
+    expect(second.skippedDuplicates, 2);
+    expect(app.transactionsForBook().length, 1);
+  });
+
+  test('重复指纹：同日同金额同账户同备注视为重复', () async {
+    final app = await makeApp();
+    final acc = app.accountsForBook().first;
+    final now = DateTime(2026, 12, 15, 12, 30);
+    TransactionRecord make() => TransactionRecord(
+      id: app.newId(),
+      bookId: app.currentBookId,
+      type: TxType.expense,
+      amountCents: 2550,
+      currency: 'CNY',
+      accountId: acc.id,
+      note: '午饭',
+      dateMs: now.millisecondsSinceEpoch,
+      createdAt: app.nowMs(),
+      updatedAt: app.nowMs(),
+    );
+    final first = make();
+    expect(app.hasDuplicateTransaction(first), isFalse);
+    app.addTransaction(first);
+    expect(app.hasDuplicateTransaction(make()), isTrue);
+  });
 }
