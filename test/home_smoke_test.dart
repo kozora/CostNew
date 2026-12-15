@@ -23,7 +23,9 @@ AppState _seedState() {
   app.data = AppData.empty();
   app.data.books.add(book);
   app.data.categories.addAll(buildDefaultCategories(book.id, now: now));
-  app.data.accounts.addAll(buildDefaultAccounts(book.id, book.currency, now: now));
+  app.data.accounts.addAll(
+    buildDefaultAccounts(book.id, book.currency, now: now),
+  );
   app.currentBookId = book.id;
   app.initialized = true;
   return app;
@@ -51,22 +53,26 @@ void main() {
 
   testWidgets('HomeTab 有账单时展示交易项与当日汇总', (tester) async {
     final app = _seedState();
-    final food = app.topCategories(TxType.expense).firstWhere((c) => c.name == '餐饮');
+    final food = app
+        .topCategories(TxType.expense)
+        .firstWhere((c) => c.name == '餐饮');
     final wechat = app.accountsForBook().firstWhere((a) => a.name == '微信钱包');
     final now = DateTime.now().millisecondsSinceEpoch;
-    app.addTransaction(TransactionRecord(
-      id: 't1',
-      bookId: app.currentBookId,
-      type: TxType.expense,
-      amountCents: 2500,
-      currency: 'CNY',
-      accountId: wechat.id,
-      categoryId: food.id,
-      note: '午饭',
-      dateMs: now,
-      createdAt: now,
-      updatedAt: now,
-    ));
+    app.addTransaction(
+      TransactionRecord(
+        id: 't1',
+        bookId: app.currentBookId,
+        type: TxType.expense,
+        amountCents: 2500,
+        currency: 'CNY',
+        accountId: wechat.id,
+        categoryId: food.id,
+        note: '午饭',
+        dateMs: now,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
     await tester.pumpWidget(_wrap(app, const HomeTab()));
     await tester.pump();
     expect(find.text('午饭'), findsWidgets);

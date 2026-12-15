@@ -267,9 +267,12 @@ class _DataPageState extends State<DataPage> {
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     '导出仅用于数据分析，不包含可直接恢复的关联信息；数据迁移请使用 JSON 备份。',
-                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
@@ -305,7 +308,10 @@ class _DataPageState extends State<DataPage> {
                   const SizedBox(height: 4),
                   Text(
                     '将导出 $count 笔账单',
-                    style: const TextStyle(fontSize: 12, color: Colors.black54),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Row(
@@ -403,9 +409,12 @@ class _DataPageState extends State<DataPage> {
                   'iCost://smart?text=%E5%8D%88%E9%A5%AD%2025%20%E6%94%AF%E4%BB%98%E5%AE%9D',
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'iOS 快捷指令示例：截屏 → 从图像中提取文本 → 打开 URL（将文本作为 text 参数）。Android 也可用系统分享面板把图片分享到本 App。',
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),

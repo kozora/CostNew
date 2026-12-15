@@ -1,12 +1,40 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/date_utils.dart';
 import '../../core/money.dart';
 import '../../state/app_state.dart';
 
 /// 多币种与汇率设置页。
-class CurrenciesPage extends StatelessWidget {
+class CurrenciesPage extends StatefulWidget {
   const CurrenciesPage({super.key});
+
+  @override
+  State<CurrenciesPage> createState() => _CurrenciesPageState();
+}
+
+class _CurrenciesPageState extends State<CurrenciesPage> {
+  bool _refreshing = false;
+
+  Future<void> _refreshRates() async {
+    if (_refreshing) return;
+    setState(() => _refreshing = true);
+    try {
+      final quote = await context.read<AppState>().refreshCurrencyRates();
+      if (!mounted) return;
+      setState(() => _refreshing = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('已更新 ${quote.ratesToCny.length} 种币种（${quote.source}）'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _refreshing = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('汇率更新失败：$e')));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -107,6 +135,71 @@ class CurrenciesPage extends StatelessWidget {
                       ),
                     ),
                   ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.cloud_sync_outlined, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              '在线汇率',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              '免费接口 open.er-api.com / frankfurter.dev',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      FilledButton.tonalIcon(
+                        onPressed: _refreshing ? null : _refreshRates,
+                        icon: _refreshing
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.sync, size: 18),
+                        label: Text(_refreshing ? '更新中…' : '更新汇率'),
+                      ),
+                    ],
+                  ),
+                  if (app.settings.currencyRatesUpdatedAt > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        '上次更新：${formatDateTime(DateTime.fromMillisecondsSinceEpoch(app.settings.currencyRatesUpdatedAt))} · ${app.settings.currencyRatesSource}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -330,7 +423,7 @@ class _RateEditDialogState extends State<_RateEditDialog> {
 
   void _save() {
     final v = double.tryParse(_ctrl.text.trim());
-    if (v == null || v <= 0) {
+    if (v == null || !v.isFinite || v <= 0) {
       setState(() => _error = '请输入大于 0 的汇率');
       return;
     }
@@ -396,7 +489,7 @@ class _AddCurrencyDialogState extends State<_AddCurrencyDialog> {
 
   void _save() {
     final v = double.tryParse(_rateCtrl.text.trim());
-    if (v == null || v <= 0) {
+    if (v == null || !v.isFinite || v <= 0) {
       setState(() => _error = '请输入大于 0 的汇率');
       return;
     }

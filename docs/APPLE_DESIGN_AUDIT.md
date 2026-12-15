@@ -63,3 +63,10 @@
 3. 44×44 触控目标 + Semantics。
 4. lists / sheets 的 HIG polish。
 （本轮不动 UI 代码：当前 release 的 IPA 来自已成功构建的 build-10 源码；Android 恢复构建不改变 iOS 包。）
+## 整改状态（2026-12-16）
+
+本轮已落地 P0/P1 的一部分：
+- 已修：4 个文件的 black54/black45/white70 硬编码颜色 → colorScheme.onSurfaceVariant / Colors.white；contrast.mjs 复测通过。
+- 已修：分类颜色选择块改为 44×44 触控区；首页 2 个 bottom sheet 加 showDragHandle: true。
+- 已修：Theme 字号阶梯 17/15/13/11、NavigationBarTheme、深色 scaffold 背景、card divider 语义色。
+- 待做：其余页 Colors.grey.shade600/700 语义化、Dynamic Type 2.0 全页验证、Semantics label 补齐。

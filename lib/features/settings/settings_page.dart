@@ -64,14 +64,14 @@ class SettingsPage extends StatelessWidget {
     }
   }
 
-  Widget _sectionTitle(String title) => Padding(
+  Widget _sectionTitle(BuildContext context, String title) => Padding(
     padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
     child: Text(
       title,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w600,
-        color: Colors.black54,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),
     ),
   );
@@ -118,7 +118,7 @@ class SettingsPage extends StatelessWidget {
               ),
             ),
           ),
-          _sectionTitle('账本与资产'),
+          _sectionTitle(context, '账本与资产'),
           Card(
             child: Column(
               children: [
@@ -148,7 +148,7 @@ class SettingsPage extends StatelessWidget {
               ],
             ),
           ),
-          _sectionTitle('智能记账（Pro 重点）'),
+          _sectionTitle(context, '智能记账（Pro 重点）'),
           Card(
             child: Column(
               children: [
@@ -203,7 +203,7 @@ class SettingsPage extends StatelessWidget {
               ],
             ),
           ),
-          _sectionTitle('记账效率（Pro）'),
+          _sectionTitle(context, '记账效率（Pro）'),
           Card(
             child: Column(
               children: [
@@ -265,7 +265,7 @@ class SettingsPage extends StatelessWidget {
               ],
             ),
           ),
-          _sectionTitle('数据与自动化（Pro）'),
+          _sectionTitle(context, '数据与自动化（Pro）'),
           Card(
             child: Column(
               children: [
@@ -303,7 +303,7 @@ class SettingsPage extends StatelessWidget {
               ],
             ),
           ),
-          _sectionTitle('外观与权益'),
+          _sectionTitle(context, '外观与权益'),
           Card(
             child: Column(
               children: [
@@ -327,11 +327,14 @@ class SettingsPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-          const Center(
+          Center(
             child: Text(
               'iCost 复刻 · 本地优先记账\n反汇编参考：libapp.so (Flutter/Dart AOT) + Android 原生层',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11, color: Colors.black45),
+              style: TextStyle(
+                fontSize: 11,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         ],

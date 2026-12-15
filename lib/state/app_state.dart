@@ -12,6 +12,7 @@ import '../core/money.dart';
 import '../core/seed_data.dart';
 import '../data/data_store.dart';
 import '../models/models.dart';
+import '../services/exchange_rate_service.dart';
 import '../services/installment_calculator.dart';
 import '../services/recurrence.dart';
 import 'app_settings.dart';
@@ -1298,15 +1299,43 @@ class AppState extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   void setCurrencyRate(String currency, double rateToCny) {
-    if (rateToCny <= 0) return;
-    data.currencyRatesToCny[currency.toUpperCase()] = rateToCny;
+    if (!rateToCny.isFinite || rateToCny <= 0) return;
+    final code = currency.toUpperCase();
+    data.currencyRatesToCny[code] = code == 'CNY' ? 1.0 : rateToCny;
     _changed();
+  }
+
+  /// 从免费在线接口获取最新汇率并写入 data.currencyRatesToCny。
+  ///
+  /// 主接口 open.er-api.com；失败后自动回退 frankfurter.dev。
+  Future<ExchangeRateQuote> refreshCurrencyRates({
+    ExchangeRateService? service,
+  }) async {
+    final quote = await (service ?? const ExchangeRateService()).fetchLatest();
+    for (final e in quote.ratesToCny.entries) {
+      if (!e.value.isFinite || e.value <= 0) continue;
+      data.currencyRatesToCny[e.key] = e.key == 'CNY' ? 1.0 : e.value;
+    }
+    data.currencyRatesToCny['CNY'] = 1.0;
+    await updateSettings(
+      settings.copyWith(
+        currencyRatesUpdatedAt: quote.updatedAt.millisecondsSinceEpoch,
+        currencyRatesSource: quote.source,
+      ),
+    );
+    _changed();
+    return quote;
   }
 
   void resetCurrencyRates() {
     data.currencyRatesToCny
       ..clear()
       ..addAll(AppData.defaultRatesToCny);
+    settings = settings.copyWith(
+      currencyRatesUpdatedAt: 0,
+      currencyRatesSource: '',
+    );
+    updateSettings(settings);
     _changed();
   }
 

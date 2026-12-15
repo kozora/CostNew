@@ -102,26 +102,35 @@ class _CategoriesPageState extends State<CategoriesPage> {
                   runSpacing: 8,
                   children: kSelectableColors.map((c) {
                     final selected = color == c;
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () => setDlg(() => color = c),
-                      child: Container(
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          color: Color(c),
-                          shape: BoxShape.circle,
-                          border: selected
-                              ? Border.all(color: Colors.black, width: 2)
-                              : null,
+                    return SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => setDlg(() => color = c),
+                        child: Center(
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color: Color(c),
+                              shape: BoxShape.circle,
+                              border: selected
+                                  ? Border.all(
+                                      color: Theme.of(ctx).colorScheme.primary,
+                                      width: 2,
+                                    )
+                                  : null,
+                            ),
+                            child: selected
+                                ? const Icon(
+                                    Icons.check,
+                                    size: 16,
+                                    color: Colors.white,
+                                  )
+                                : null,
+                          ),
                         ),
-                        child: selected
-                            ? const Icon(
-                                Icons.check,
-                                size: 16,
-                                color: Colors.white,
-                              )
-                            : null,
                       ),
                     );
                   }).toList(),

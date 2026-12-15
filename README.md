@@ -11,7 +11,7 @@
 | Pro 功能 | 状态 | 实现位置/说明 |
 |---|---|---|
 | 多账本 | ✅ | `features/books/books_page.dart`，账本切换、添加/编辑、默认、归档、复制、删除；数据按账本隔离 |
-| 多币种记录 | ✅ | 账单编辑可选币种并记录汇率快照；`features/currencies/currencies_page.dart` 维护对 CNY 汇率 |
+| 多币种记录 | ✅ | 账单编辑可选币种并记录汇率快照；`features/currencies/currencies_page.dart` 维护对 CNY 汇率，并支持一键在线刷新（open.er-api.com 主 / frankfurter.dev 备） |
 | 模板快捷记账 | ✅ | `features/templates/templates_page.dart`，首页模板 Chips，金额为 0 时打开补录 |
 | 账单 Excel 导出 | ✅ | `services/export_service.dart` + `features/data/data_page.dart`，支持 XLSX/CSV、时间/账本过滤、分享文件 |
 | 账户归档/隐藏 | ✅ | 资产页归档、隐藏、显示隐藏账户开关；隐藏账户账单默认从首页过滤 |
@@ -110,7 +110,7 @@ flutter test
 
 - **iOS**：`cd ios && pod install`（如使用 CocoaPods 插件），然后用 Xcode 打开 `ios/Runner.xcworkspace`，设置自己的 Team/Bundle ID 后签名运行。`Info.plist` 已配置 URL Scheme `icost`、相册/相机/麦克风/语音/定位/Face ID 权限文案与 DeepLinking 关闭（交由 app_links 处理）。Google ML Kit 通过 Swift Package Manager 引入，Flutter 3.50 新工程默认启用。
 - **Android**：`cd android && ./gradlew assembleDebug` 或 `flutter build apk --debug`。MainActivity 已实现图片/文本分享接收；Manifest 已配置 `icost://`、分享 Intent Filter 与所需权限。
-- 本环境为 Linux，无法本地编译 iOS/Android 原生壳；Dart 层已通过 `flutter analyze`（0 error）与全部 109 项测试。
+- 本环境为 Linux，无法本地编译 iOS/Android 原生壳；Dart 层已通过 `flutter analyze`（0 error）与全部 115 项测试。
 
 ## 4. 代码结构
 
@@ -150,7 +150,7 @@ lib/
 ## 6. 验证记录
 
 - `flutter analyze`：0 error（仅 Flutter 3.50 弃用提示等 info）。
-- `flutter test`：109 项测试全部通过（AppState 核心、URL Scheme、退款/报销/分期/周期/预算、模板导入、全部页面 smoke、智能解析/文本/列表/AI JSON 解析）。
+- `flutter test`：115 项测试全部通过（AppState 核心、URL Scheme、退款/报销/分期/周期/预算、模板导入、全部页面 smoke、智能解析/文本/列表/AI JSON 解析）。
 - 典型测试覆盖：账款余额与优惠/退款/组合支付、部分报销/补齐/取消、分期本金利息尾期差额、账单分期本金转账+利息支出、周期补账、分类预算与退款冲减、账户尾号/文本匹配与学习映射、URL 参数解析与错误处理、CSV 模板导入自动建分类/账户。
 
 ## 7. 已知限制与后续建议
@@ -191,3 +191,13 @@ bash scripts/build_unsigned_ipa.sh
 ## Apple Design 审计
 
 设计审计见 `docs/APPLE_DESIGN_AUDIT.md`（依据 apple-design-skill：HIG 可访问性、排版、颜色对比度、列表/标签栏/表单规范）。
+
+
+## 在线汇率（免费接口）
+
+- 设置 → 多币种与汇率 → 「更新汇率」按钮。
+- 主接口：https://open.er-api.com/v6/latest/CNY（免费、无 API Key、166 币种、每日更新、带 time_last_update_unix）。
+- 备用接口：https://api.frankfurter.dev/v1/latest?base=CNY（ECB 参考汇率，自动 fallback）。
+- 口径反转：接口返回 1 CNY = X 外币 → App 使用 1 外币 = 1/X CNY；仅写入 kSupportedCurrencies。
+- 更新后记录 currencyRatesUpdatedAt / currencyRatesSource；测试见 test/exchange_rate_service_test.dart。
+- 代码审查：docs/CODE_REVIEW.md

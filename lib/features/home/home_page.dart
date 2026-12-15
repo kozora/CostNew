@@ -52,6 +52,7 @@ class _HomeTabState extends State<HomeTab> {
     }
     final source = await showModalBottomSheet<ImageSource?>(
       context: context,
+      showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -108,6 +109,7 @@ class _HomeTabState extends State<HomeTab> {
   void _showBookSwitcher() {
     showModalBottomSheet<void>(
       context: context,
+      showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Consumer(
           builder: (ctx, ref, _) {
@@ -396,9 +398,11 @@ class _HomeTabState extends State<HomeTab> {
                           const SizedBox(width: 6),
                           Text(
                             formatDayHeader(dt).split(' ').last,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: Colors.black45,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
                             ),
                           ),
                           const Spacer(),
@@ -557,7 +561,7 @@ class _HomeTabState extends State<HomeTab> {
           const SizedBox(height: 12),
           Text(
             '结余 ${formatMoney(balance, currency: book.currency)}',
-            style: const TextStyle(color: Colors.white70, fontSize: 13),
+            style: const TextStyle(color: Colors.white, fontSize: 13),
           ),
         ],
       ),
@@ -567,10 +571,7 @@ class _HomeTabState extends State<HomeTab> {
   Widget _summaryItem(String label, String value) {
     return Column(
       children: [
-        Text(
-          label,
-          style: const TextStyle(color: Colors.white70, fontSize: 12),
-        ),
+        Text(label, style: const TextStyle(color: Colors.white, fontSize: 12)),
         const SizedBox(height: 4),
         FittedBox(
           child: Text(
@@ -755,7 +756,10 @@ class _HomeTabState extends State<HomeTab> {
             const SizedBox(height: 6),
             Text(
               '已用 ${formatMoney(spent, currency: app.currentBook.currency)} / 额度 ${formatMoney(limit, currency: app.currentBook.currency)}',
-              style: const TextStyle(fontSize: 11, color: Colors.black54),
+              style: TextStyle(
+                fontSize: 11,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -779,9 +783,12 @@ class _HomeTabState extends State<HomeTab> {
             style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             '点击右下角 + 记一笔，或试试智能截图记账',
-            style: TextStyle(fontSize: 12, color: Colors.black45),
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 16),
           OutlinedButton.icon(

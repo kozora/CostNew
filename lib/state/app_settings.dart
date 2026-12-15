@@ -15,6 +15,8 @@ class AppSettings {
   final String aiModel;
   final int aiDailyLimit;
   final bool darkMode;
+  final int currencyRatesUpdatedAt;
+  final String currencyRatesSource;
 
   const AppSettings({
     this.biometricLock = false,
@@ -33,6 +35,8 @@ class AppSettings {
     this.aiModel = 'gpt-4o-mini',
     this.aiDailyLimit = 20,
     this.darkMode = false,
+    this.currencyRatesUpdatedAt = 0,
+    this.currencyRatesSource = '',
   });
 
   Map<String, dynamic> toJson() => {
@@ -52,6 +56,8 @@ class AppSettings {
     'aiModel': aiModel,
     'aiDailyLimit': aiDailyLimit,
     'darkMode': darkMode,
+    'currencyRatesUpdatedAt': currencyRatesUpdatedAt,
+    'currencyRatesSource': currencyRatesSource,
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) => AppSettings(
@@ -72,6 +78,8 @@ class AppSettings {
     aiModel: j['aiModel'] as String? ?? 'gpt-4o-mini',
     aiDailyLimit: (j['aiDailyLimit'] as num?)?.toInt() ?? 20,
     darkMode: j['darkMode'] as bool? ?? false,
+    currencyRatesUpdatedAt: (j['currencyRatesUpdatedAt'] as num?)?.toInt() ?? 0,
+    currencyRatesSource: j['currencyRatesSource'] as String? ?? '',
   );
 
   AppSettings copyWith({
@@ -91,6 +99,8 @@ class AppSettings {
     String? aiModel,
     int? aiDailyLimit,
     bool? darkMode,
+    int? currencyRatesUpdatedAt,
+    String? currencyRatesSource,
   }) => AppSettings(
     biometricLock: biometricLock ?? this.biometricLock,
     quickOpen: quickOpen ?? this.quickOpen,
@@ -110,5 +120,8 @@ class AppSettings {
     aiModel: aiModel ?? this.aiModel,
     aiDailyLimit: aiDailyLimit ?? this.aiDailyLimit,
     darkMode: darkMode ?? this.darkMode,
+    currencyRatesUpdatedAt:
+        currencyRatesUpdatedAt ?? this.currencyRatesUpdatedAt,
+    currencyRatesSource: currencyRatesSource ?? this.currencyRatesSource,
   );
 }
