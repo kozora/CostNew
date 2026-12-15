@@ -179,10 +179,15 @@ bash scripts/build_unsigned_ipa.sh
 2. 仓库 Actions 中运行 `Build unsigned iOS IPA`（或 push 自动触发）。
 3. 在运行记录的 Artifacts 下载 `iCostClone-unsigned-ipa`，解压得到 `iCostClone-unsigned.ipa`。
 
-工作流见 `.github/workflows/ios-ipa.yml`，使用 `macos-latest`、Flutter 3.50.3，无需 Apple 签名证书即可产出未签名包。
+工作流见 `.github/workflows/build-release.yml`：push 默认构建 Android APK 并复用最近 Release 的 IPA 一起发布；需要重建 iOS 时通过 workflow_dispatch 勾选 build_ios（GitHub 免费标准 runner macos-15-intel）。
 
 ### 签名安装
 - 你有自己的 Apple 开发者证书与描述文件时，用 Xcode 打开 `ios/Runner.xcworkspace`，配置 Runner 的 Team/Bundle ID，Product → Archive → Distribute App（Ad Hoc/Development），或
 - 对已生成的未签名 IPA 使用 zsign 等重签工具，嵌入你的 `.mobileprovision` 与 `.p12` 后安装。
 
 注意：iOS 端需要 iOS 16.0+；Xcode 15.3+；首次构建会通过 Swift Package Manager 拉取 Google ML Kit，保持网络畅通。
+
+
+## Apple Design 审计
+
+设计审计见 `docs/APPLE_DESIGN_AUDIT.md`（依据 apple-design-skill：HIG 可访问性、排版、颜色对比度、列表/标签栏/表单规范）。

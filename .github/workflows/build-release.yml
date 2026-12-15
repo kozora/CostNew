@@ -1,18 +1,67 @@
-name: Build and Release IPA
+name: Build and Release APK + IPA
 
 on:
   push:
     branches: [ main ]
-    tags:
-      - 'v*'
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
   workflow_dispatch:
+    inputs:
+      build_ios:
+        description: '同时重新构建 iOS IPA（使用 macOS 免费 runner，约 15 分钟）'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
+  android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - name: Flutter doctor
+        run: flutter doctor -v
+
+      - name: Flutter pub get
+        run: flutter pub get
+
+      - name: Run tests
+        run: flutter test --concurrency=4
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Rename APK
+        run: cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/iCostClone-android-release.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: build/app/outputs/flutter-apk/iCostClone-android-release.apk
+          if-no-files-found: error
+
   ios:
     name: Build iOS IPA (unsigned)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ios == true }}
     runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
@@ -46,15 +95,30 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: [ ios ]
+    needs: [ android, ios ]
+    if: ${{ always() && needs.android.result == 'success' && (needs.ios.result == 'success' || needs.ios.result == 'skipped') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Download artifacts
+      - name: Download current-run artifacts
         uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
+
+      - name: Reuse existing iOS IPA when iOS build is skipped
+        if: needs.ios.result == 'skipped'
+        run: |
+          set -e
+          if [ ! -f dist/iCostClone-unsigned.ipa ]; then
+            echo "Downloading IPA from latest release..."
+            TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+            echo "Reusing IPA from release: $TAG"
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "iCostClone-unsigned.ipa" --dir dist --clobber
+          fi
+          ls -lh dist
 
       - name: List release files
         run: ls -lh dist
@@ -68,6 +132,7 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
+            dist/iCostClone-android-release.apk
             dist/iCostClone-unsigned.ipa
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
