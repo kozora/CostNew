@@ -358,7 +358,7 @@ class _HomeTabState extends State<HomeTab> {
         child: FloatingActionButton(
           tooltip: '记一笔（长按选择模板）',
           onPressed: () => _openEditor(),
-          child: const Icon(Icons.add),
+          child: const Icon(Icons.add, size: 28),
         ),
       ),
       body: RefreshIndicator(
@@ -389,14 +389,14 @@ class _HomeTabState extends State<HomeTab> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 10, 4, 6),
+                      padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
                       child: Row(
                         children: [
                           Text(
                             relativeDayLabel(dt),
                             style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                           const SizedBox(width: 6),
@@ -411,27 +411,54 @@ class _HomeTabState extends State<HomeTab> {
                           ),
                           const Spacer(),
                           if (totals.expense > 0)
-                            Text(
-                              '支 ${formatMoney(totals.expense, currency: book.currency)}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: kExpenseColor,
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: kExpenseColor.withValues(alpha: 0.10),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                '支 ${formatMoney(totals.expense, currency: book.currency)}',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: kExpenseColor,
+                                ),
                               ),
                             ),
                           if (totals.expense > 0 && totals.income > 0)
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 6),
                           if (totals.income > 0)
-                            Text(
-                              '收 ${formatMoney(totals.income, currency: book.currency)}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: kIncomeColor,
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: kIncomeColor.withValues(alpha: 0.10),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                '收 ${formatMoney(totals.income, currency: book.currency)}',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: kIncomeColor,
+                                ),
                               ),
                             ),
                         ],
                       ),
                     ),
-                    Card(
+                    Container(
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.surface,
+                        borderRadius: BorderRadius.circular(kCardRadius),
+                        boxShadow: kSoftShadow(),
+                      ),
                       child: Column(
                         children: [
                           for (var i = 0; i < list.length; i++) ...[
@@ -442,8 +469,10 @@ class _HomeTabState extends State<HomeTab> {
                                 alignment: Alignment.centerRight,
                                 padding: const EdgeInsets.only(right: 20),
                                 decoration: BoxDecoration(
-                                  color: Colors.red.withValues(alpha: 0.85),
-                                  borderRadius: BorderRadius.circular(16),
+                                  color: kExpenseColor.withValues(alpha: 0.9),
+                                  borderRadius: BorderRadius.circular(
+                                    kCardRadius,
+                                  ),
                                 ),
                                 child: const Icon(
                                   Icons.delete_outline,
@@ -465,7 +494,15 @@ class _HomeTabState extends State<HomeTab> {
                               ),
                             ),
                             if (i != list.length - 1)
-                              const Divider(indent: 68, height: 1),
+                              Divider(
+                                indent: 76,
+                                height: 0.5,
+                                thickness: 0.5,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .outlineVariant
+                                    .withValues(alpha: 0.5),
+                              ),
                           ],
                         ],
                       ),
@@ -488,102 +525,199 @@ class _HomeTabState extends State<HomeTab> {
     final book = app.currentBook;
     final balance = summary.income - summary.expense;
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF2E7D5B), Color(0xFF1F5F46)],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: kSoftShadow(const Color(0x3314604A)),
       ),
-      child: Column(
-        children: [
-          Row(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 18),
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [kHeroTop, kHeroBottom],
+            ),
+          ),
+          child: Stack(
             children: [
-              IconButton(
-                onPressed: () => setState(
-                  () => _month = DateTime(_month.year, _month.month - 1, 1),
-                ),
-                icon: const Icon(Icons.chevron_left, color: Colors.white),
-                tooltip: '上一月',
-              ),
-              Expanded(
-                child: Center(
-                  child: Text(
-                    '${_month.year}年${_month.month.toString().padLeft(2, '0')}月',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
+              Positioned(right: -46, top: -52, child: _decoCircle(150, 0.10)),
+              Positioned(left: -34, bottom: -46, child: _decoCircle(110, 0.07)),
+              Column(
+                children: [
+                  Row(
+                    children: [
+                      _monthArrow(
+                        Icons.chevron_left,
+                        enabled: true,
+                        onTap: () => setState(
+                          () => _month = DateTime(
+                            _month.year,
+                            _month.month - 1,
+                            1,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Center(
+                          child: Text(
+                            '${_month.year}年${_month.month.toString().padLeft(2, '0')}月',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                        ),
+                      ),
+                      _monthArrow(
+                        Icons.chevron_right,
+                        enabled: !isCurrentMonth,
+                        onTap: isCurrentMonth
+                            ? null
+                            : () => setState(
+                                () => _month =
+                                    DateTime(_month.year, _month.month + 1, 1),
+                              ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _summaryItem(
+                          '支出',
+                          formatMoney(summary.expense, currency: book.currency),
+                          Icons.south_west,
+                          const Color(0xFFFFD9CF),
+                        ),
+                      ),
+                      Container(width: 1, height: 46, color: Colors.white24),
+                      Expanded(
+                        child: _summaryItem(
+                          '收入',
+                          formatMoney(summary.income, currency: book.currency),
+                          Icons.north_east,
+                          const Color(0xFFC9F5E0),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '本月结余',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.82),
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            formatMoney(balance, currency: book.currency),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ),
-              IconButton(
-                onPressed: isCurrentMonth
-                    ? null
-                    : () => setState(
-                        () =>
-                            _month = DateTime(_month.year, _month.month + 1, 1),
-                      ),
-                icon: Icon(
-                  Icons.chevron_right,
-                  color: Colors.white.withValues(
-                    alpha: isCurrentMonth ? 0.35 : 1,
-                  ),
-                ),
-                tooltip: '下一月',
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Expanded(
-                child: _summaryItem(
-                  '支出',
-                  formatMoney(summary.expense, currency: book.currency),
-                ),
-              ),
-              Container(width: 1, height: 34, color: Colors.white24),
-              Expanded(
-                child: _summaryItem(
-                  '收入',
-                  formatMoney(summary.income, currency: book.currency),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            '结余 ${formatMoney(balance, currency: book.currency)}',
-            style: const TextStyle(color: Colors.white, fontSize: 13),
-          ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _summaryItem(String label, String value) {
+  Widget _decoCircle(double size, double alpha) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: alpha),
+        shape: BoxShape.circle,
+      ),
+    );
+  }
+
+  Widget _monthArrow(
+    IconData icon, {
+    required bool enabled,
+    VoidCallback? onTap,
+  }) {
+    return Material(
+      color: Colors.white.withValues(alpha: enabled ? 0.18 : 0.08),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: 30,
+          height: 30,
+          child: Icon(
+            icon,
+            size: 18,
+            color: Colors.white.withValues(alpha: enabled ? 1 : 0.4),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _summaryItem(String label, String value, IconData icon, Color tint) {
     return Column(
       children: [
-        Text(label, style: const TextStyle(color: Colors.white, fontSize: 12)),
-        const SizedBox(height: 4),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                color: tint.withValues(alpha: 0.22),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 13, color: tint),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.85),
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
         FittedBox(
           child: Text(
             value,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 21,
-              fontWeight: FontWeight.w700,
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
             ),
           ),
         ),
@@ -628,32 +762,44 @@ class _HomeTabState extends State<HomeTab> {
     ];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
       child: Row(
-        children: actions.map((a) {
+        children: actions.asMap().entries.map((entry) {
+          final i = entry.key;
+          final a = entry.value;
+          final color = kQuickActionPalette[i % kQuickActionPalette.length];
           return Padding(
-            padding: const EdgeInsets.only(right: 8),
+            padding: EdgeInsets.only(right: i == actions.length - 1 ? 0 : 10),
             child: InkWell(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(18),
               onTap: a.onTap,
               child: Container(
-                width: 78,
-                padding: const EdgeInsets.symmetric(vertical: 10),
+                width: 86,
+                padding: const EdgeInsets.symmetric(vertical: 12),
                 decoration: BoxDecoration(
                   color: Theme.of(context).colorScheme.surface,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: Colors.black.withValues(alpha: 0.05),
-                  ),
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: kSoftShadow(),
                 ),
                 child: Column(
                   children: [
-                    Icon(
-                      a.icon,
-                      size: 22,
-                      color: Theme.of(context).colorScheme.primary,
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.14),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(a.icon, size: 21, color: color),
                     ),
-                    const SizedBox(height: 5),
-                    Text(a.label, style: const TextStyle(fontSize: 12)),
+                    const SizedBox(height: 7),
+                    Text(
+                      a.label,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -758,11 +904,13 @@ class _HomeTabState extends State<HomeTab> {
             ),
             const SizedBox(height: 8),
             ClipRRect(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(999),
               child: LinearProgressIndicator(
                 value: ratio,
                 minHeight: 8,
-                backgroundColor: Colors.black12,
+                backgroundColor: Theme.of(context)
+                    .colorScheme
+                    .surfaceContainerHighest,
                 color: color,
               ),
             ),
@@ -785,15 +933,23 @@ class _HomeTabState extends State<HomeTab> {
       padding: const EdgeInsets.only(top: 56),
       child: Column(
         children: [
-          Icon(
-            Icons.receipt_long_outlined,
-            size: 64,
-            color: Colors.black.withValues(alpha: 0.15),
+          Container(
+            width: 96,
+            height: 96,
+            decoration: BoxDecoration(
+              color: kHeroTop.withValues(alpha: 0.10),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.receipt_long_outlined,
+              size: 44,
+              color: kHeroTop.withValues(alpha: 0.75),
+            ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           const Text(
             '本月还没有账单',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
           Text(
@@ -803,11 +959,14 @@ class _HomeTabState extends State<HomeTab> {
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: 16),
-          OutlinedButton.icon(
+          const SizedBox(height: 18),
+          FilledButton.icon(
             onPressed: () => _openEditor(),
-            icon: const Icon(Icons.add),
+            icon: const Icon(Icons.add, size: 18),
             label: const Text('手动记一笔'),
+            style: FilledButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+            ),
           ),
         ],
       ),

@@ -122,7 +122,9 @@ void main() {
     await tester.pumpWidget(_wrap(app, const HomeTab()));
     await tester.pump();
     expect(find.text('午饭'), findsNothing);
-    expect(find.text('结余 ¥0.00'), findsOneWidget);
+    // 新首页：结余胶囊（本月结余 + 金额），且支出/收入/结余三处金额均为 0。
+    expect(find.text('本月结余'), findsOneWidget);
+    expect(find.text('¥0.00'), findsNWidgets(3));
     app.setAccountHidden(wechat.id, false);
     await tester.pump();
     expect(find.text('午饭'), findsWidgets);

@@ -105,9 +105,9 @@ class TransactionTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               CircleAvatar(
-                radius: 20,
-                backgroundColor: baseColor,
-                child: Icon(icon, color: Colors.white, size: 20),
+                radius: 21,
+                backgroundColor: baseColor.withValues(alpha: 0.14),
+                child: Icon(icon, color: baseColor, size: 21),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -184,9 +184,10 @@ class TransactionTile extends StatelessWidget {
                 children: [
                   Text(
                     '${transactionAmountPrefix(tx.type)}${formatMoney(tx.amountCents, currency: tx.currency)}',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       color: amountColor,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
                     ),
                   ),
                   if (tx.discountCents > 0)
