@@ -58,6 +58,7 @@ class _ScreenshotRecognizePageState extends State<ScreenshotRecognizePage> {
   DateTime _date = DateTime.now();
   bool _claimPending = false;
   bool _saveImage = true;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -277,24 +278,31 @@ class _ScreenshotRecognizePageState extends State<ScreenshotRecognizePage> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final appState = context.read<AppState>();
     final amount = parseMoneyToCents(_amountCtrl.text);
     if (amount == null || amount <= 0) {
       _snack('请输入正确的金额');
       return;
     }
-    final discountText = _discountCtrl.text.trim();
+    final discountText = _type == TxType.expense
+        ? _discountCtrl.text.trim()
+        : '';
     final discount = discountText.isEmpty ? 0 : parseMoneyToCents(discountText);
     if (discount == null || discount < 0) {
       _snack('请输入正确的优惠金额');
       return;
     }
-    if (discount > amount) {
+    if (_type == TxType.expense && discount > amount) {
       _snack('优惠金额不能大于金额');
       return;
     }
     if (_type != TxType.transfer && _categoryId == null) {
       _snack('请选择分类');
+      return;
+    }
+    if (_type != TxType.transfer && _accountId == null) {
+      _snack('请选择账户');
       return;
     }
     if (_type == TxType.transfer) {
@@ -308,12 +316,14 @@ class _ScreenshotRecognizePageState extends State<ScreenshotRecognizePage> {
       }
     }
 
+    setState(() => _saving = true);
     List<String> imagePaths = <String>[];
     if (_saveImage) {
       try {
         final saved = await _persistScreenshot();
         if (saved != null) imagePaths = [saved];
       } catch (e) {
+        if (mounted) setState(() => _saving = false);
         _snack('保存截图失败：$e');
         return;
       }
@@ -326,6 +336,8 @@ class _ScreenshotRecognizePageState extends State<ScreenshotRecognizePage> {
       bookId: appState.currentBookId,
       type: _type,
       amountCents: amount,
+      currency: appState.currentBook.currency,
+      exchangeRate: 1.0,
       discountCents: discount,
       categoryId: _type == TxType.transfer ? null : _categoryId,
       subCategoryId: _type == TxType.transfer ? null : _subCategoryId,
@@ -373,6 +385,7 @@ class _ScreenshotRecognizePageState extends State<ScreenshotRecognizePage> {
             await File(path).delete();
           } catch (_) {}
         }
+        if (mounted) setState(() => _saving = false);
         return;
       }
     }
@@ -575,21 +588,22 @@ class _ScreenshotRecognizePageState extends State<ScreenshotRecognizePage> {
           onChanged: (_) => setState(() {}),
         ),
       ),
-      _row(
-        '优惠',
-        TextField(
-          controller: _discountCtrl,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-            hintText: '0',
-            suffixText: '元',
-            helperText: paid >= 0
-                ? '实付 ${(paid / 100).toStringAsFixed(2)} 元'
-                : null,
+      if (_type == TxType.expense)
+        _row(
+          '优惠',
+          TextField(
+            controller: _discountCtrl,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              hintText: '0',
+              suffixText: '元',
+              helperText: paid >= 0
+                  ? '实付 ${(paid / 100).toStringAsFixed(2)} 元'
+                  : null,
+            ),
+            onChanged: (_) => setState(() {}),
           ),
-          onChanged: (_) => setState(() {}),
         ),
-      ),
       if (_type != TxType.transfer) ...[
         _row(
           '分类',
@@ -705,7 +719,10 @@ class _ScreenshotRecognizePageState extends State<ScreenshotRecognizePage> {
       const SizedBox(height: 12),
       SizedBox(
         width: double.infinity,
-        child: FilledButton(onPressed: _save, child: const Text('保存账单')),
+        child: FilledButton(
+          onPressed: _saving ? null : _save,
+          child: Text(_saving ? '保存中…' : '保存账单'),
+        ),
       ),
       const SizedBox(height: 24),
     ];

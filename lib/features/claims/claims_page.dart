@@ -145,12 +145,13 @@ class _ClaimsPageState extends State<ClaimsPage> {
 
 bool _isPending(AppState app, TransactionRecord tx) {
   final r = app.reimbursedCentsFor(tx.id);
-  return tx.claimStatus == ClaimStatus.pending || (r > 0 && r < tx.amountCents);
+  if (r >= tx.amountCents) return false;
+  return tx.claimStatus == ClaimStatus.pending || r > 0;
 }
 
 bool _isDone(AppState app, TransactionRecord tx) {
-  return tx.claimStatus == ClaimStatus.done ||
-      app.reimbursementsFor(tx.id).isNotEmpty;
+  final r = app.reimbursedCentsFor(tx.id);
+  return r >= tx.amountCents || tx.claimStatus == ClaimStatus.done;
 }
 
 class _SummaryCard extends StatelessWidget {
@@ -368,12 +369,13 @@ Future<void> _showReimburseDialog(
   final app = context.read<AppState>();
   final reimb = app.reimbursedCentsFor(tx.id);
   final remaining = tx.amountCents - reimb;
+  if (remaining <= 0) {
+    _snack(context, '该账单已全额报销，无需重复报销');
+    return;
+  }
   await showDialog<void>(
     context: context,
-    builder: (ctx) => _ReimburseDialog(
-      tx: tx,
-      defaultAmountCents: remaining > 0 ? remaining : tx.amountCents,
-    ),
+    builder: (ctx) => _ReimburseDialog(tx: tx, defaultAmountCents: remaining),
   );
 }
 
@@ -457,6 +459,19 @@ class _ReimburseDialogState extends State<_ReimburseDialog> {
       _snack(context, '请输入有效的报销金额');
       return;
     }
+    final remaining =
+        widget.tx.amountCents - app.reimbursedCentsFor(widget.tx.id);
+    if (remaining <= 0) {
+      _snack(context, '该账单已全额报销');
+      return;
+    }
+    if (cents > remaining) {
+      _snack(
+        context,
+        '报销金额不能超过剩余可报销金额 ${formatMoney(remaining, currency: widget.tx.currency)}',
+      );
+      return;
+    }
     final dt = DateTime(_date.year, _date.month, _date.day, _hour, _minute);
     try {
       app.addReimbursement(
@@ -493,7 +508,9 @@ class _ReimburseDialogState extends State<_ReimburseDialog> {
               const SizedBox(height: 8),
               TextField(
                 controller: _amountCtrl,
-                keyboardType: TextInputType.number,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 decoration: const InputDecoration(labelText: '报销金额（元）'),
               ),
               const SizedBox(height: 8),

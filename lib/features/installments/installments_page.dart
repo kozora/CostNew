@@ -105,6 +105,8 @@ class _InstallmentCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final scheme = Theme.of(context).colorScheme;
+    final currency =
+        app.bookById(plan.bookId)?.currency ?? app.currentBook.currency;
     final periods = app.periodsForPlan(plan.id);
     final posted = periods.where((p) => p.isPosted).length;
     final totalInterest = totalInterestCents(plan);
@@ -151,11 +153,11 @@ class _InstallmentCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '账户：$accountName · 本金 ${formatMoney(plan.principalCents, currency: app.currentBook.currency)} · ${plan.totalPeriods} 期 · 已入账 $posted 期',
+                        '账户：$accountName · 本金 ${formatMoney(plan.principalCents, currency: currency)} · ${plan.totalPeriods} 期 · 已入账 $posted 期',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                       Text(
-                        '每期 ${formatMoney(perPeriod)} · 总利息 ${formatMoney(totalInterest)}',
+                        '每期 ${formatMoney(perPeriod, currency: currency)} · 总利息 ${formatMoney(totalInterest, currency: currency)}',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                       const SizedBox(height: 6),
@@ -207,6 +209,10 @@ class _InstallmentCard extends StatelessWidget {
     final app = context.read<AppState>();
     switch (value) {
       case 'next':
+        if (plan.isArchived) {
+          _snack(context, '已归档的分期计划不能入账，请先取消归档');
+          return;
+        }
         final hasNext = app.periodsForPlan(plan.id).any((p) => !p.isPosted);
         if (!hasNext) {
           _snack(context, '没有待入账的期数');
@@ -296,6 +302,8 @@ class _InstallmentDetailSheet extends StatelessWidget {
     final periods = app.periodsForPlan(planId);
     final posted = periods.where((x) => x.isPosted).length;
     final totalInterest = totalInterestCents(p);
+    final currency =
+        app.bookById(p.bookId)?.currency ?? app.currentBook.currency;
 
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * 0.78,
@@ -309,7 +317,7 @@ class _InstallmentDetailSheet extends StatelessWidget {
                 Text(p.name, style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 4),
                 Text(
-                  '${p.type.label} · 本金 ${formatMoney(p.principalCents, currency: app.currentBook.currency)} · ${p.totalPeriods} 期 · 已入账 $posted 期 · 总利息 ${formatMoney(totalInterest)}',
+                  '${p.type.label} · 本金 ${formatMoney(p.principalCents, currency: currency)} · ${p.totalPeriods} 期 · 已入账 $posted 期 · 总利息 ${formatMoney(totalInterest, currency: currency)}',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
@@ -322,8 +330,11 @@ class _InstallmentDetailSheet extends StatelessWidget {
                 : ListView.builder(
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
                     itemCount: periods.length,
-                    itemBuilder: (ctx, i) =>
-                        _PeriodRow(plan: p, period: periods[i]),
+                    itemBuilder: (ctx, i) => _PeriodRow(
+                      plan: p,
+                      period: periods[i],
+                      currency: currency,
+                    ),
                   ),
           ),
         ],
@@ -333,10 +344,15 @@ class _InstallmentDetailSheet extends StatelessWidget {
 }
 
 class _PeriodRow extends StatelessWidget {
-  const _PeriodRow({required this.plan, required this.period});
+  const _PeriodRow({
+    required this.plan,
+    required this.period,
+    required this.currency,
+  });
 
   final InstallmentPlan plan;
   final InstallmentPeriod period;
+  final String currency;
 
   @override
   Widget build(BuildContext context) {
@@ -374,7 +390,7 @@ class _PeriodRow extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 Text(
-                  '本金 ${formatMoney(period.principalPartCents)} + 利息 ${formatMoney(period.interestPartCents)}',
+                  '本金 ${formatMoney(period.principalPartCents, currency: currency)} + 利息 ${formatMoney(period.interestPartCents, currency: currency)}',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
@@ -383,11 +399,16 @@ class _PeriodRow extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(formatMoney(period.amountCents)),
+              Text(formatMoney(period.amountCents, currency: currency)),
               if (period.isPosted)
                 Text(
                   '已入账',
                   style: TextStyle(fontSize: 12, color: scheme.primary),
+                )
+              else if (plan.isArchived)
+                Text(
+                  '已归档',
+                  style: TextStyle(fontSize: 12, color: scheme.outline),
                 )
               else
                 TextButton(
@@ -607,7 +628,9 @@ class _InstallmentFormDialogState extends State<_InstallmentFormDialog> {
               const SizedBox(height: 8),
               TextField(
                 controller: _principalCtrl,
-                keyboardType: TextInputType.number,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 decoration: const InputDecoration(labelText: '本金（元）'),
               ),
               const SizedBox(height: 8),
@@ -632,7 +655,9 @@ class _InstallmentFormDialogState extends State<_InstallmentFormDialog> {
               if (_mode == _InterestMode.rate)
                 TextField(
                   controller: _rateCtrl,
-                  keyboardType: TextInputType.number,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   decoration: const InputDecoration(
                     labelText: '年化利率（%）',
                     hintText: '例如 12 表示年化 12%',
@@ -641,7 +666,9 @@ class _InstallmentFormDialogState extends State<_InstallmentFormDialog> {
               else
                 TextField(
                   controller: _feeCtrl,
-                  keyboardType: TextInputType.number,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   decoration: const InputDecoration(labelText: '总手续费（元）'),
                 ),
               const SizedBox(height: 8),

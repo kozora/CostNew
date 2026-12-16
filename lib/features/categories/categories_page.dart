@@ -21,6 +21,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
     String icon = existing?.icon ?? 'category';
     int color = existing?.color ?? kSelectableColors.first;
     String? selectedParent = existing?.parentId ?? parentId;
+    String? nameError;
     final type = existing?.type ?? _type;
     final topCats = app
         .topCategories(type)
@@ -38,8 +39,14 @@ class _CategoriesPageState extends State<CategoriesPage> {
               children: [
                 TextField(
                   controller: nameCtrl,
-                  decoration: const InputDecoration(labelText: '分类名称'),
+                  decoration: InputDecoration(
+                    labelText: '分类名称',
+                    errorText: nameError,
+                  ),
                   autofocus: true,
+                  onChanged: (_) {
+                    if (nameError != null) setDlg(() => nameError = null);
+                  },
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String?>(
@@ -149,7 +156,25 @@ class _CategoriesPageState extends State<CategoriesPage> {
             ),
             FilledButton(
               onPressed: () {
-                if (nameCtrl.text.trim().isEmpty) return;
+                final name = nameCtrl.text.trim();
+                if (name.isEmpty) {
+                  setDlg(() => nameError = '请输入分类名称');
+                  return;
+                }
+                final siblings = selectedParent == null
+                    ? app.topCategories(type, includeArchived: true)
+                    : app.subCategoriesOf(
+                        selectedParent,
+                        includeArchived: true,
+                      );
+                if (siblings.any(
+                  (c) =>
+                      c.id != existing?.id &&
+                      c.name.trim().toLowerCase() == name.toLowerCase(),
+                )) {
+                  setDlg(() => nameError = '同级已存在同名分类');
+                  return;
+                }
                 Navigator.pop(ctx, true);
               },
               child: const Text('保存'),
@@ -183,10 +208,12 @@ class _CategoriesPageState extends State<CategoriesPage> {
 
   Future<void> _deleteCategory(Category c) async {
     final app = context.read<AppState>();
-    final candidates = app
-        .categoriesForBook()
-        .where((x) => x.type == c.type && x.id != c.id && !x.isArchived)
-        .toList();
+    final candidates = c.parentId == null
+        ? app.topCategories(c.type).where((x) => x.id != c.id).toList()
+        : app.subCategoriesOf(c.parentId).where((x) => x.id != c.id).toList();
+    final hint = c.parentId == null
+        ? '删除一级分类不会删除账单。其二级分类会迁移到所选一级分类；不迁移时二级分类会升为一级分类。若账单使用了该分类，不迁移则变为未分类。'
+        : '删除二级分类不会删除账单。若账单使用了该分类，可迁移到同级的其他分类；不迁移时账单仍保留原一级分类。';
     String? migrateTo;
     final ok = await showDialog<bool>(
       context: context,
@@ -197,7 +224,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('删除分类不会删除账单。若账单使用了该分类，可迁移到其他分类；未选择迁移时账单会变为未分类。'),
+              Text(hint),
               const SizedBox(height: 12),
               DropdownButtonFormField<String?>(
                 initialValue: migrateTo,

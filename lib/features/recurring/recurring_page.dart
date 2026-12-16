@@ -263,6 +263,7 @@ class _RecurringFormDialogState extends State<_RecurringFormDialog> {
   String? _fromAccountId;
   String? _toAccountId;
   String? _categoryId;
+  String? _subCategoryId;
   late Frequency _frequency;
   late DateTime _startDate;
   DateTime? _endDate;
@@ -296,6 +297,7 @@ class _RecurringFormDialogState extends State<_RecurringFormDialog> {
     _fromAccountId = p?.fromAccountId;
     _toAccountId = p?.toAccountId;
     _categoryId = p?.categoryId;
+    _subCategoryId = p?.subCategoryId;
     _frequency = p?.frequency ?? Frequency.monthly;
     _startDate = p == null
         ? DateTime.now()
@@ -364,7 +366,10 @@ class _RecurringFormDialogState extends State<_RecurringFormDialog> {
       selectedTopId: _categoryId,
     );
     if (res == null || !mounted) return;
-    setState(() => _categoryId = res.top?.id);
+    setState(() {
+      _categoryId = res.top?.id;
+      _subCategoryId = res.sub?.id;
+    });
   }
 
   Future<void> _pickCurrency() async {
@@ -380,7 +385,12 @@ class _RecurringFormDialogState extends State<_RecurringFormDialog> {
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
     );
-    if (d != null && mounted) setState(() => _startDate = d);
+    if (d != null && mounted) {
+      setState(() {
+        _startDate = d;
+        if (_endDate != null && _endDate!.isBefore(d)) _endDate = d;
+      });
+    }
   }
 
   Future<void> _pickEndDate() async {
@@ -418,14 +428,19 @@ class _RecurringFormDialogState extends State<_RecurringFormDialog> {
       _snack(context, '间隔必须大于 0');
       return;
     }
-    final discount = _discountCtrl.text.trim().isEmpty
+    final discount =
+        _type != TxType.expense || _discountCtrl.text.trim().isEmpty
         ? 0
         : (parseMoneyToCents(_discountCtrl.text) ?? -1);
     if (discount < 0) {
       _snack(context, '优惠金额格式不正确');
       return;
     }
-    final fee = _feeCtrl.text.trim().isEmpty
+    if (_type == TxType.expense && discount > amount) {
+      _snack(context, '优惠金额不能超过支出金额');
+      return;
+    }
+    final fee = _type != TxType.transfer || _feeCtrl.text.trim().isEmpty
         ? 0
         : (parseMoneyToCents(_feeCtrl.text) ?? -1);
     if (fee < 0) {
@@ -438,12 +453,36 @@ class _RecurringFormDialogState extends State<_RecurringFormDialog> {
         .where((e) => e.isNotEmpty)
         .toList();
     final isTransfer = _type == TxType.transfer;
-    if (isTransfer &&
-        (_fromAccountId == null ||
-            _toAccountId == null ||
-            _fromAccountId == _toAccountId)) {
-      _snack(context, '请选择不同的转出与转入账户');
-      return;
+    if (isTransfer) {
+      if (_fromAccountId == null ||
+          _toAccountId == null ||
+          _fromAccountId == _toAccountId ||
+          app.accountById(_fromAccountId) == null ||
+          app.accountById(_toAccountId) == null) {
+        _snack(context, '请选择不同的转出与转入账户');
+        return;
+      }
+    } else {
+      if (_accountId == null || app.accountById(_accountId) == null) {
+        _snack(context, '请选择账户');
+        return;
+      }
+      if (_categoryId == null || app.categoryById(_categoryId) == null) {
+        _snack(context, '请选择分类');
+        return;
+      }
+    }
+    if (_endDate != null) {
+      final startDay = DateTime(
+        _startDate.year,
+        _startDate.month,
+        _startDate.day,
+      );
+      final endDay = DateTime(_endDate!.year, _endDate!.month, _endDate!.day);
+      if (endDay.isBefore(startDay)) {
+        _snack(context, '结束日期不能早于开始日期');
+        return;
+      }
     }
     final name = _nameCtrl.text.trim();
 
@@ -458,6 +497,7 @@ class _RecurringFormDialogState extends State<_RecurringFormDialog> {
           fromAccountId: isTransfer ? _fromAccountId : null,
           toAccountId: isTransfer ? _toAccountId : null,
           categoryId: isTransfer ? null : _categoryId,
+          subCategoryId: isTransfer ? null : _subCategoryId,
           note: _noteCtrl.text.trim(),
           tags: tags,
           discountCents: discount,
@@ -504,7 +544,7 @@ class _RecurringFormDialogState extends State<_RecurringFormDialog> {
         fromAccountId: isTransfer ? _fromAccountId : null,
         toAccountId: isTransfer ? _toAccountId : null,
         categoryId: isTransfer ? null : _categoryId,
-        subCategoryId: isTransfer ? null : old.subCategoryId,
+        subCategoryId: isTransfer ? null : _subCategoryId,
         note: _noteCtrl.text.trim(),
         tags: tags,
         discountCents: discount,
@@ -543,6 +583,7 @@ class _RecurringFormDialogState extends State<_RecurringFormDialog> {
     final fromAcc = app.accountById(_fromAccountId);
     final toAcc = app.accountById(_toAccountId);
     final cat = app.categoryById(_categoryId);
+    final subCat = app.categoryById(_subCategoryId);
 
     return AlertDialog(
       title: Text(widget.plan == null ? '新增周期' : '编辑周期'),
@@ -568,12 +609,15 @@ class _RecurringFormDialogState extends State<_RecurringFormDialog> {
                 onSelectionChanged: (s) => setState(() {
                   _type = s.first;
                   _categoryId = null;
+                  _subCategoryId = null;
                 }),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: _amountCtrl,
-                keyboardType: TextInputType.number,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 decoration: const InputDecoration(labelText: '金额（元）'),
               ),
               const SizedBox(height: 8),
@@ -588,7 +632,9 @@ class _RecurringFormDialogState extends State<_RecurringFormDialog> {
                 const SizedBox(height: 8),
                 _PickerField(
                   label: '分类',
-                  value: cat?.name ?? '未选择',
+                  value: subCat != null
+                      ? '${cat?.name ?? ''} / ${subCat.name}'
+                      : (cat?.name ?? '未选择'),
                   onTap: _pickCategory,
                 ),
               ] else ...[
@@ -681,26 +727,26 @@ class _RecurringFormDialogState extends State<_RecurringFormDialog> {
                   hintText: '多个标签用逗号分隔',
                 ),
               ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _discountCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: '优惠（元）'),
-                    ),
+              if (_type == TxType.expense) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _discountCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: _feeCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: '手续费（元）'),
-                    ),
+                  decoration: const InputDecoration(labelText: '优惠（元）'),
+                ),
+              ],
+              if (_type == TxType.transfer) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _feeCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
                   ),
-                ],
-              ),
+                  decoration: const InputDecoration(labelText: '手续费（元）'),
+                ),
+              ],
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('不计预算'),

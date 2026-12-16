@@ -210,12 +210,6 @@ class _AssetsPageState extends State<AssetsPage> {
 
   Future<void> _onToggleShowHidden(BuildContext context, bool value) async {
     final app = context.read<AppState>();
-    if (!app.settings.proUnlocked) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('「显示隐藏账户」为 Pro 功能，请先解锁 Pro')),
-      );
-      return;
-    }
     await app.updateSettings(app.settings.copyWith(showHiddenAccounts: value));
   }
 

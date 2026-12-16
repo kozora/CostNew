@@ -22,7 +22,8 @@ Future<AccountPick?> pickAccountSheet(
   String? title,
 }) {
   final app = context.read<AppState>();
-  var accounts = app.accountsSelectable(includeArchived: true);
+  // 新选账户时不提供已归档账户；仅当当前已选账户已被归档时保留它以便编辑旧账单。
+  var accounts = app.accountsSelectable();
   final selected = app.accountById(selectedId);
   if (selected != null && !accounts.any((a) => a.id == selected.id)) {
     accounts = [selected, ...accounts];

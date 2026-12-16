@@ -143,15 +143,44 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
       return;
     }
     final bookId = _bookId ?? appState.currentBookId;
-    var count = 0;
-    var duplicateCount = 0;
-    String? firstError;
-    for (final row in selected) {
+    final book = appState.bookById(bookId) ?? appState.currentBook;
+    // 先整体校验，避免只导入一部分后把无效行静默丢弃。
+    for (var i = 0; i < _rows.length; i++) {
+      final row = _rows[i];
+      if (!row.selected) continue;
       final amount = parseMoneyToCents(row.amountCtrl.text);
       if (amount == null || amount <= 0) {
-        firstError ??= '有金额为空或无效的账单，请检查后再导入';
-        continue;
+        final msg = '第 ${i + 1} 条账单金额为空或无效，请修改后再导入';
+        setState(() => _message = msg);
+        _snack(msg);
+        return;
       }
+      if (row.bill.type == TxType.transfer) {
+        const msg = '截图导入暂不支持转账账单，请取消勾选后手动记账';
+        setState(() => _message = msg);
+        _snack(msg);
+        return;
+      }
+      final accId =
+          _accountOverride ??
+          appState
+              .matchAccountForPayment(
+                paymentText:
+                    row.bill.accountHint ?? row.bill.paymentMethod ?? '',
+                bookId: bookId,
+              )
+              ?.id;
+      if (accId == null || appState.accountById(accId) == null) {
+        const msg = '有账单未匹配到账户，请在上方选择「统一账户」后再导入';
+        setState(() => _message = msg);
+        _snack(msg);
+        return;
+      }
+    }
+    var count = 0;
+    var duplicateCount = 0;
+    for (final row in selected) {
+      final amount = parseMoneyToCents(row.amountCtrl.text) ?? 0;
       final title = row.titleCtrl.text.trim();
       final dt = row.dateTime ?? DateTime.now();
 
@@ -165,11 +194,11 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
 
       Category? top;
       Category? sub;
-      if (bookId == appState.currentBookId &&
-          row.bill.type != TxType.transfer) {
+      if (row.bill.type != TxType.transfer) {
         final m = appState.resolveCategoryMatch(
           text: title.isNotEmpty ? title : (row.bill.merchant ?? ''),
           type: row.bill.type,
+          bookId: bookId,
         );
         top = m.top;
         sub = m.sub;
@@ -181,6 +210,8 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
         bookId: bookId,
         type: row.bill.type,
         amountCents: amount,
+        currency: book.currency,
+        exchangeRate: 1.0,
         discountCents: row.bill.discountCents ?? 0,
         categoryId: top?.id,
         subCategoryId: sub?.id,
@@ -205,7 +236,7 @@ class _ScreenshotImportPageState extends State<ScreenshotImportPage> {
         setState(() => _message = '所选 $duplicateCount 条账单已导入过，未重复导入');
         _snack('所选 $duplicateCount 条账单已导入过，未重复导入');
       } else {
-        _snack(firstError ?? '没有可导入的账单');
+        _snack('没有可导入的账单');
       }
       return;
     }

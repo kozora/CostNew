@@ -164,9 +164,8 @@ extension AppStateSmart on AppState {
     if (raw.isEmpty) return null;
     final cleaned = _cleanPaymentText(raw);
     if (cleaned.isEmpty) return null;
-    final accounts = data.accounts
-        .where((a) => a.bookId == bId && !a.isArchived)
-        .toList();
+    // 与手动选择账户保持一致：归档账户及未开启显示时的隐藏账户不参与自动匹配。
+    final accounts = accountsSelectable(bookId: bId);
     if (accounts.isEmpty) return null;
 
     // 1. 学习映射优先
@@ -281,27 +280,28 @@ extension AppStateSmart on AppState {
   ({Category? top, Category? sub}) resolveCategoryMatch({
     required String text,
     required TxType type,
+    String? bookId,
   }) {
     if (type == TxType.transfer) return (top: null, sub: null);
+    final bId = bookId ?? currentBookId;
     final clean = text.trim();
     if (clean.isEmpty) return (top: null, sub: null);
     final lower = clean.toLowerCase();
 
     // 1. 学习映射（以完整标题/商户名为 key）
-    final learnedId = lookupMapping('category', clean, bookId: currentBookId);
+    final learnedId = lookupMapping('category', clean, bookId: bId);
     if (learnedId != null) {
       final c = categoryById(learnedId);
-      if (c != null &&
-          c.bookId == currentBookId &&
-          c.type == type &&
-          !c.isArchived) {
+      if (c != null && c.bookId == bId && c.type == type && !c.isArchived) {
         return _topSubOf(c);
       }
     }
 
-    final cats = categoriesForBook()
-        .where((c) => c.type == type && !c.isArchived)
-        .toList();
+    final cats =
+        data.categories
+            .where((c) => c.bookId == bId && c.type == type && !c.isArchived)
+            .toList()
+          ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
 
     // 2. 分类名称直接出现（长名称优先，优先二级）
     final sorted = [...cats]

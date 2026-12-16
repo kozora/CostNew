@@ -25,6 +25,7 @@ class _VoiceRecordPageState extends State<VoiceRecordPage> {
   bool _initialized = false;
   bool _listening = false;
   bool _aiLoading = false;
+  bool _opening = false;
   String _text = '';
   String? _error;
   String? _localeId;
@@ -145,6 +146,7 @@ class _VoiceRecordPageState extends State<VoiceRecordPage> {
   }
 
   Future<void> _parseAndOpen() async {
+    if (_opening || _aiLoading) return;
     final text = _text.trim();
     if (text.isEmpty) {
       setState(() => _error = '未识别到语音内容，请重试');
@@ -161,6 +163,8 @@ class _VoiceRecordPageState extends State<VoiceRecordPage> {
   }
 
   Future<void> _openEditor(ParsedBill bill) async {
+    if (_opening) return;
+    _opening = true;
     final appState = context.read<AppState>();
     final draft = SmartPrefill.draftFromBill(
       appState: appState,
@@ -170,7 +174,9 @@ class _VoiceRecordPageState extends State<VoiceRecordPage> {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => TransactionEditorPage(initial: draft)),
     );
-    if (saved == true && mounted) {
+    if (!mounted) return;
+    _opening = false;
+    if (saved == true) {
       _snack('已保存');
       if (context.read<AppState>().settings.autoReturnAfterSmartBookkeeping) {
         Navigator.of(context).pop(true);
@@ -179,7 +185,7 @@ class _VoiceRecordPageState extends State<VoiceRecordPage> {
   }
 
   Future<void> _runAi() async {
-    if (_aiLoading) return;
+    if (_aiLoading || _opening) return;
     final text = _text.trim();
     if (text.isEmpty) {
       setState(() => _error = '未识别到语音内容，请重试');
@@ -278,7 +284,7 @@ class _VoiceRecordPageState extends State<VoiceRecordPage> {
             children: [
               Expanded(
                 child: FilledButton(
-                  onPressed: _aiLoading || _text.trim().isEmpty
+                  onPressed: _aiLoading || _opening || _text.trim().isEmpty
                       ? null
                       : _parseAndOpen,
                   child: const Text('解析并记账'),
@@ -286,7 +292,7 @@ class _VoiceRecordPageState extends State<VoiceRecordPage> {
               ),
               const SizedBox(width: 8),
               OutlinedButton.icon(
-                onPressed: _aiLoading ? null : _runAi,
+                onPressed: _aiLoading || _opening ? null : _runAi,
                 icon: _aiLoading
                     ? const SizedBox(
                         width: 16,

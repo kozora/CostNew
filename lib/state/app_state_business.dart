@@ -168,6 +168,13 @@ extension AppStateBusiness on AppState {
       throw ArgumentError('只能对支出账单报销');
     }
     if (amountCents <= 0) throw ArgumentError('报销金额必须大于 0');
+    final remaining = original.amountCents - reimbursedCentsFor(originalId);
+    if (remaining <= 0) throw ArgumentError('该账单已全额报销');
+    if (amountCents > remaining) {
+      throw ArgumentError(
+        '报销金额不能超过剩余可报销金额 ${formatMoney(remaining, currency: original.currency)}',
+      );
+    }
     if (dateMs < original.dateMs) throw ArgumentError('报销时间不能早于原始账单时间');
     final acc = accountById(accountId);
     if (acc == null) throw ArgumentError('请选择报销入账账户');
@@ -277,11 +284,18 @@ extension AppStateBusiness on AppState {
     if (acc == null) throw ArgumentError('请选择分期账户');
     if (principalCents <= 0) throw ArgumentError('分期本金必须大于 0');
     if (totalPeriods <= 0) throw ArgumentError('分期期数必须大于 0');
+    if (!annualRate.isFinite || annualRate < 0) {
+      throw ArgumentError('年化利率必须为非负数');
+    }
+    if (feeTotalCents < 0) throw ArgumentError('总手续费不能为负');
     if (type == InstallmentType.bill) {
       if (settleAccountId == null || settleAccountId.isEmpty) {
         throw ArgumentError('账单分期需要选择还款账户');
       }
       if (accountById(settleAccountId) == null) throw ArgumentError('还款账户不存在');
+      if (settleAccountId == accountId) {
+        throw ArgumentError('还款账户不能与信用账户相同');
+      }
     }
     final ts = nowMs();
     final plan = InstallmentPlan(
@@ -399,10 +413,18 @@ extension AppStateBusiness on AppState {
         (p) => p.id == period.planId,
       );
       if (plan == null || plan.isArchived) continue;
-      if (plan.type == InstallmentType.bill &&
-          (plan.settleAccountId == null ||
-              accountById(plan.settleAccountId) == null)) {
+      final credit = accountById(plan.accountId);
+      if (credit == null || credit.bookId != plan.bookId || credit.isArchived) {
         continue;
+      }
+      if (plan.type == InstallmentType.bill) {
+        final settle = accountById(plan.settleAccountId);
+        if (settle == null ||
+            settle.bookId != plan.bookId ||
+            settle.isArchived ||
+            settle.id == credit.id) {
+          continue;
+        }
       }
       final created = _createInstallmentTransactions(plan, period);
       data.installmentPeriods[i] = period.copyWith(
@@ -424,11 +446,29 @@ extension AppStateBusiness on AppState {
     final idx = data.installmentPeriods.indexWhere((p) => p.id == periodId);
     if (idx < 0) throw ArgumentError('分期期数不存在');
     final period = data.installmentPeriods[idx];
+    if (period.planId != planId) throw ArgumentError('分期期数与计划不匹配');
+    if (plan.isArchived) {
+      throw ArgumentError('已归档的分期计划不能入账，请先取消归档');
+    }
     if (period.isPosted) return;
-    if (plan.type == InstallmentType.bill &&
-        (plan.settleAccountId == null ||
-            accountById(plan.settleAccountId) == null)) {
-      throw ArgumentError('账单分期缺少有效的还款账户');
+    final credit = accountById(plan.accountId);
+    if (credit == null || credit.bookId != plan.bookId) {
+      throw ArgumentError('分期信用账户不存在，请删除该计划');
+    }
+    if (credit.isArchived) {
+      throw ArgumentError('信用账户已归档，不能入账');
+    }
+    if (plan.type == InstallmentType.bill) {
+      final settle = accountById(plan.settleAccountId);
+      if (settle == null || settle.bookId != plan.bookId) {
+        throw ArgumentError('账单分期缺少有效的还款账户');
+      }
+      if (settle.isArchived) {
+        throw ArgumentError('还款账户已归档，不能入账');
+      }
+      if (settle.id == credit.id) {
+        throw ArgumentError('还款账户不能与信用账户相同');
+      }
     }
     final created = _createInstallmentTransactions(plan, period);
     data.installmentPeriods[idx] = period.copyWith(
@@ -526,6 +566,30 @@ extension AppStateBusiness on AppState {
     int minute = 0,
   }) {
     if (amountCents <= 0) throw ArgumentError('金额必须大于 0');
+    if (discountCents < 0) throw ArgumentError('优惠金额不能为负');
+    if (feeCents < 0) throw ArgumentError('手续费不能为负');
+    if (type == TxType.expense && discountCents > amountCents) {
+      throw ArgumentError('优惠金额不能超过支出金额');
+    }
+    if (type == TxType.transfer) {
+      if (fromAccountId == null ||
+          toAccountId == null ||
+          accountById(fromAccountId) == null ||
+          accountById(toAccountId) == null) {
+        throw ArgumentError('请选择有效的转出与转入账户');
+      }
+      if (fromAccountId == toAccountId) {
+        throw ArgumentError('转出账户与转入账户不能相同');
+      }
+    } else {
+      if (accountId == null || accountById(accountId) == null) {
+        throw ArgumentError('请选择有效的账户');
+      }
+      final cat = categoryById(categoryId);
+      if (cat == null || cat.bookId != currentBookId || cat.type != type) {
+        throw ArgumentError('请选择有效的分类');
+      }
+    }
     final anchor = DateTime(
       startDate.year,
       startDate.month,
@@ -630,7 +694,19 @@ extension AppStateBusiness on AppState {
   void toggleRecurringPlan(String id, bool enabled) {
     final idx = data.recurringPlans.indexWhere((p) => p.id == id);
     if (idx < 0) return;
-    data.recurringPlans[idx] = data.recurringPlans[idx].copyWith(
+    var plan = data.recurringPlans[idx];
+    // 停用期间不补扣；重新启用时，将已经过期的“下次执行”推进到下一个未来时点。
+    if (enabled && plan.nextRunMs <= nowMs()) {
+      final anchor = DateTime.fromMillisecondsSinceEpoch(plan.startDateMs);
+      final next = nextOccurrenceAfter(
+        anchor,
+        plan.frequency,
+        plan.interval,
+        DateTime.fromMillisecondsSinceEpoch(nowMs()),
+      );
+      plan = plan.copyWith(nextRunMs: next.millisecondsSinceEpoch);
+    }
+    data.recurringPlans[idx] = plan.copyWith(
       isEnabled: enabled,
       updatedAt: nowMs(),
     );
@@ -657,19 +733,32 @@ extension AppStateBusiness on AppState {
         }
         // 依赖失效时跳过该计划，避免生成脏数据
         if (plan.type == TxType.transfer) {
-          if (plan.fromAccountId == null ||
-              plan.toAccountId == null ||
-              accountById(plan.fromAccountId) == null ||
-              accountById(plan.toAccountId) == null) {
+          final from = accountById(plan.fromAccountId);
+          final to = accountById(plan.toAccountId);
+          if (from == null ||
+              to == null ||
+              from.bookId != plan.bookId ||
+              to.bookId != plan.bookId ||
+              from.isArchived ||
+              to.isArchived) {
             plan = plan.copyWith(isEnabled: false, updatedAt: nowMs());
             localChanged = true;
             break;
           }
-        } else if (plan.accountId != null &&
-            accountById(plan.accountId) == null) {
-          plan = plan.copyWith(isEnabled: false, updatedAt: nowMs());
-          localChanged = true;
-          break;
+        } else {
+          final acc = accountById(plan.accountId);
+          final cat = categoryById(plan.categoryId);
+          if (acc == null ||
+              acc.bookId != plan.bookId ||
+              acc.isArchived ||
+              cat == null ||
+              cat.bookId != plan.bookId ||
+              cat.isArchived ||
+              cat.type != plan.type) {
+            plan = plan.copyWith(isEnabled: false, updatedAt: nowMs());
+            localChanged = true;
+            break;
+          }
         }
         final ts = nowMs();
         final tx = TransactionRecord(
@@ -686,7 +775,11 @@ extension AppStateBusiness on AppState {
           fromAccountId: plan.fromAccountId,
           toAccountId: plan.toAccountId,
           categoryId: plan.categoryId,
-          subCategoryId: plan.subCategoryId,
+          subCategoryId:
+              plan.subCategoryId != null &&
+                  categoryById(plan.subCategoryId) != null
+              ? plan.subCategoryId
+              : null,
           note: plan.note.isEmpty ? plan.name : '${plan.note} · ${plan.name}',
           tags: [...plan.tags],
           dateMs: next.millisecondsSinceEpoch,
@@ -737,6 +830,8 @@ extension AppStateBusiness on AppState {
     int monthlyPlanCents = 0,
   }) {
     if (targetCents <= 0) throw ArgumentError('目标金额必须大于 0');
+    if (initialCents < 0) throw ArgumentError('初始金额不能为负');
+    if (monthlyPlanCents < 0) throw ArgumentError('月度计划不能为负');
     if (accountById(accountId) == null) throw ArgumentError('请选择存钱账户');
     final ts = nowMs();
     final goal = SavingsGoal(
@@ -779,6 +874,7 @@ extension AppStateBusiness on AppState {
     required String goalId,
     required int amountCents,
     String note = '',
+    String? fromAccountId,
   }) {
     if (amountCents <= 0) throw ArgumentError('存入金额必须大于 0');
     final goal = _firstWhereOrNull(data.savingsGoals, (g) => g.id == goalId);
@@ -786,29 +882,32 @@ extension AppStateBusiness on AppState {
     final book = bookById(goal.bookId) ?? currentBook;
     final ts = nowMs();
     TransactionRecord? tx;
-    if (goal.accountId.isNotEmpty && accountById(goal.accountId) != null) {
-      final source = _firstWhereOrNull(
-        accountsSelectable(bookId: goal.bookId),
-        (a) => a.id != goal.accountId,
-      );
-      if (source != null) {
-        tx = TransactionRecord(
-          id: newId(),
-          bookId: goal.bookId,
-          type: TxType.transfer,
-          amountCents: amountCents,
-          currency: book.currency,
-          exchangeRate: 1.0,
-          fromAccountId: source.id,
-          toAccountId: goal.accountId,
-          note: note.trim().isEmpty ? '存钱打卡：${goal.name}' : note.trim(),
-          dateMs: ts,
-          source: 'savings',
-          createdAt: ts,
-          updatedAt: ts,
-        );
-        data.transactions.add(tx);
+    if (fromAccountId != null && fromAccountId.isNotEmpty) {
+      final target = accountById(goal.accountId);
+      if (target == null) throw ArgumentError('存钱账户不存在，请重新选择计划账户');
+      if (fromAccountId == target.id) {
+        throw ArgumentError('转出账户不能与存钱账户相同');
       }
+      final source = accountById(fromAccountId);
+      if (source == null || source.bookId != goal.bookId) {
+        throw ArgumentError('转出账户不存在');
+      }
+      tx = TransactionRecord(
+        id: newId(),
+        bookId: goal.bookId,
+        type: TxType.transfer,
+        amountCents: amountCents,
+        currency: book.currency,
+        exchangeRate: 1.0,
+        fromAccountId: source.id,
+        toAccountId: target.id,
+        note: note.trim().isEmpty ? '存钱打卡：${goal.name}' : note.trim(),
+        dateMs: ts,
+        source: 'savings',
+        createdAt: ts,
+        updatedAt: ts,
+      );
+      data.transactions.add(tx);
     }
     final checkIn = SavingsCheckIn(
       id: newId(),

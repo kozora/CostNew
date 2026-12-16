@@ -21,6 +21,7 @@ class SmartTextPage extends StatefulWidget {
 class _SmartTextPageState extends State<SmartTextPage> {
   late final TextEditingController _textCtrl;
   bool _aiLoading = false;
+  bool _opening = false;
   String? _message;
 
   @override
@@ -41,6 +42,7 @@ class _SmartTextPageState extends State<SmartTextPage> {
   }
 
   Future<void> _parseLocal() async {
+    if (_opening) return;
     final text = _textCtrl.text.trim();
     if (text.isEmpty) {
       setState(() => _message = '请输入记账文本');
@@ -51,12 +53,15 @@ class _SmartTextPageState extends State<SmartTextPage> {
   }
 
   Future<void> _handleBill(ParsedBill bill) async {
-    if (!mounted) return;
+    if (!mounted || _opening) return;
     if (!bill.hasAmount) {
       setState(() => _message = bill.reason ?? '记账文本需包含金额和记账商品的描述');
       return;
     }
-    setState(() => _message = null);
+    setState(() {
+      _message = null;
+      _opening = true;
+    });
     final appState = context.read<AppState>();
     final draft = SmartPrefill.draftFromBill(
       appState: appState,
@@ -66,7 +71,9 @@ class _SmartTextPageState extends State<SmartTextPage> {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => TransactionEditorPage(initial: draft)),
     );
-    if (saved == true && mounted) {
+    if (!mounted) return;
+    setState(() => _opening = false);
+    if (saved == true) {
       _snack('已保存');
       if (context.read<AppState>().settings.autoReturnAfterSmartBookkeeping) {
         Navigator.of(context).pop(true);
@@ -75,7 +82,7 @@ class _SmartTextPageState extends State<SmartTextPage> {
   }
 
   Future<void> _runAi() async {
-    if (_aiLoading) return;
+    if (_aiLoading || _opening) return;
     final text = _textCtrl.text.trim();
     if (text.isEmpty) {
       setState(() => _message = '请输入记账文本');
@@ -168,13 +175,13 @@ class _SmartTextPageState extends State<SmartTextPage> {
             children: [
               Expanded(
                 child: FilledButton(
-                  onPressed: _aiLoading ? null : _parseLocal,
+                  onPressed: _aiLoading || _opening ? null : _parseLocal,
                   child: const Text('解析并记账'),
                 ),
               ),
               const SizedBox(width: 8),
               OutlinedButton.icon(
-                onPressed: _aiLoading ? null : _runAi,
+                onPressed: _aiLoading || _opening ? null : _runAi,
                 icon: _aiLoading
                     ? const SizedBox(
                         width: 16,

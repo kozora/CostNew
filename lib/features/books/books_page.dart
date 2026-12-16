@@ -224,10 +224,21 @@ Future<void> _showCopyDialog(BuildContext context, Book book) async {
     context: context,
     builder: (ctx) => AlertDialog(
       title: const Text('复制账本'),
-      content: TextField(
-        controller: ctrl,
-        autofocus: true,
-        decoration: const InputDecoration(labelText: '新账本名称'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: ctrl,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: '新账本名称'),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            '将复制分类、账户、模板、预算和账单；周期入账、分期计划与存钱计划不会复制。',
+            style: TextStyle(fontSize: 12),
+          ),
+        ],
       ),
       actions: [
         TextButton(
@@ -326,7 +337,8 @@ class _BookEditorDialogState extends State<_BookEditorDialog> {
       app.updateBook(
         widget.book!.copyWith(
           name: name,
-          currency: _currency,
+          // 本位币创建后保持不变，避免已有账单/账户的汇率与金额口径被改写。
+          currency: widget.book!.currency,
           icon: _icon,
           color: _color,
         ),
@@ -359,7 +371,10 @@ class _BookEditorDialogState extends State<_BookEditorDialog> {
                   errorText: _error,
                 ),
               ),
-              _fieldLabel(context, '币种'),
+              _fieldLabel(
+                context,
+                widget.book == null ? '币种' : '币种（本位币创建后不可修改）',
+              ),
               DropdownButtonFormField<String>(
                 initialValue: _currency,
                 isExpanded: true,
@@ -371,9 +386,11 @@ class _BookEditorDialogState extends State<_BookEditorDialog> {
                       ),
                     )
                     .toList(),
-                onChanged: (v) {
-                  if (v != null) setState(() => _currency = v);
-                },
+                onChanged: widget.book == null
+                    ? (v) {
+                        if (v != null) setState(() => _currency = v);
+                      }
+                    : null,
               ),
               _fieldLabel(context, '图标'),
               Wrap(

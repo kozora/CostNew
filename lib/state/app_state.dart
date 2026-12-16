@@ -258,6 +258,17 @@ class AppState extends ChangeNotifier {
         .toList();
   }
 
+  /// 账单是否引用了处于“隐藏”状态的账户。
+  bool transactionUsesHiddenAccount(TransactionRecord tx) {
+    final ids = <String>{
+      if (tx.accountId != null) tx.accountId!,
+      if (tx.fromAccountId != null) tx.fromAccountId!,
+      if (tx.toAccountId != null) tx.toAccountId!,
+      ...tx.paymentParts.map((p) => p.accountId),
+    };
+    return ids.any((id) => accountById(id)?.isHidden ?? false);
+  }
+
   Account? accountById(String? id) {
     if (id == null) return null;
     for (final a in data.accounts) {
@@ -407,9 +418,7 @@ class AppState extends ChangeNotifier {
     var assets = 0;
     var liabilities = 0;
     final book = currentBook;
-    final includeHidden = settings.proUnlocked
-        ? settings.showHiddenAccounts
-        : true;
+    final includeHidden = settings.showHiddenAccounts;
     for (final acc in accountsForBook()) {
       if (acc.isArchived) continue;
       if (acc.isHidden && !includeHidden) continue;
@@ -474,7 +483,11 @@ class AppState extends ChangeNotifier {
   }
 
   /// 本月/指定月份的收入和支出（本位币分）。退款冲减支出，不计入收入。
-  ({int income, int expense}) monthSummary(DateTime month, {String? bookId}) {
+  ({int income, int expense}) monthSummary(
+    DateTime month, {
+    String? bookId,
+    bool excludeHiddenAccounts = false,
+  }) {
     final id = bookId ?? currentBookId;
     final book = bookById(id) ?? currentBook;
     final range = monthRange(month);
@@ -482,6 +495,7 @@ class AppState extends ChangeNotifier {
     var expense = 0;
     for (final tx in _transactionsInRangeAll(range.start, range.end)) {
       if (tx.bookId != id || tx.noCount) continue;
+      if (excludeHiddenAccounts && transactionUsesHiddenAccount(tx)) continue;
       final rate = tx.exchangeRate ?? rateOf(tx.currency, book.currency);
       if (tx.type == TxType.expense) {
         expense += (txPaidCents(tx) * rate).round();
@@ -514,6 +528,7 @@ class AppState extends ChangeNotifier {
     DateTime end, {
     String? bookId,
     bool excludeNoBudget = false,
+    bool excludeHiddenAccounts = false,
   }) {
     final id = bookId ?? currentBookId;
     final book = bookById(id) ?? currentBook;
@@ -523,6 +538,7 @@ class AppState extends ChangeNotifier {
 
     for (final tx in _transactionsInRangeAll(start, end)) {
       if (tx.bookId != id || tx.noCount) continue;
+      if (excludeHiddenAccounts && transactionUsesHiddenAccount(tx)) continue;
       if (tx.type == TxType.expense) {
         if (excludeNoBudget && tx.noBudget) continue;
         final rate = tx.exchangeRate ?? rateOf(tx.currency, book.currency);
@@ -542,6 +558,7 @@ class AppState extends ChangeNotifier {
       var orig = originals[entry.key] ?? transactionById(entry.key);
       if (orig == null || orig.type != TxType.expense) continue;
       if (excludeNoBudget && orig.noBudget) continue;
+      if (excludeHiddenAccounts && transactionUsesHiddenAccount(orig)) continue;
       final key = _resolveTopCategoryId(orig);
       map[key] = (map[key] ?? 0) - entry.value;
     }
@@ -837,6 +854,10 @@ class AppState extends ChangeNotifier {
       json['linkedTransactionId'] = tx.linkedTransactionId == null
           ? null
           : txIdMap[tx.linkedTransactionId];
+      // 周期/分期计划不在复制范围内，清除指向原账本计划的关联，避免跨账本悬挂引用。
+      json['installmentPlanId'] = null;
+      json['installmentPeriodNo'] = null;
+      json['recurringPlanId'] = null;
       json['createdAt'] = ts;
       json['updatedAt'] = ts;
       data.transactions.add(TransactionRecord.fromJson(json));
@@ -935,6 +956,25 @@ class AppState extends ChangeNotifier {
       }
     }
     data.accounts.removeWhere((a) => a.id == id);
+    // 依赖该账户的周期计划停用；分期计划归档，避免继续生成挂空账户的账单。
+    for (var i = 0; i < data.recurringPlans.length; i++) {
+      final r = data.recurringPlans[i];
+      if (r.accountId == id || r.fromAccountId == id || r.toAccountId == id) {
+        data.recurringPlans[i] = r.copyWith(
+          isEnabled: false,
+          updatedAt: nowMs(),
+        );
+      }
+    }
+    for (var i = 0; i < data.installmentPlans.length; i++) {
+      final p = data.installmentPlans[i];
+      if (p.accountId == id || p.settleAccountId == id) {
+        final json = p.toJson();
+        json['isArchived'] = true;
+        json['updatedAt'] = nowMs();
+        data.installmentPlans[i] = InstallmentPlan.fromJson(json);
+      }
+    }
     _changed();
   }
 
@@ -945,6 +985,27 @@ class AppState extends ChangeNotifier {
       isArchived: archived,
       updatedAt: nowMs(),
     );
+    if (archived) {
+      // 归档后该账户不应继续自动产生新账单。
+      for (var i = 0; i < data.recurringPlans.length; i++) {
+        final r = data.recurringPlans[i];
+        if (r.accountId == id || r.fromAccountId == id || r.toAccountId == id) {
+          data.recurringPlans[i] = r.copyWith(
+            isEnabled: false,
+            updatedAt: nowMs(),
+          );
+        }
+      }
+      for (var i = 0; i < data.installmentPlans.length; i++) {
+        final p = data.installmentPlans[i];
+        if (!p.isArchived && (p.accountId == id || p.settleAccountId == id)) {
+          final json = p.toJson();
+          json['isArchived'] = true;
+          json['updatedAt'] = nowMs();
+          data.installmentPlans[i] = InstallmentPlan.fromJson(json);
+        }
+      }
+    }
     _changed();
   }
 
@@ -1000,23 +1061,74 @@ class AppState extends ChangeNotifier {
   void deleteCategory(String id, {String? migrateToId}) {
     final cat = categoryById(id);
     if (cat == null) return;
+    final requested = migrateToId == null ? null : categoryById(migrateToId);
+    final target =
+        requested != null &&
+            requested.id != id &&
+            requested.bookId == cat.bookId &&
+            requested.type == cat.type &&
+            !requested.isArchived &&
+            (cat.parentId == null
+                ? requested.parentId == null
+                : requested.parentId == cat.parentId)
+        ? requested
+        : null;
+
     for (var i = 0; i < data.transactions.length; i++) {
       final t = data.transactions[i];
-      if (t.categoryId == id || t.subCategoryId == id) {
-        final json = t.toJson();
-        if (t.categoryId == id) json['categoryId'] = migrateToId;
-        if (t.subCategoryId == id) json['subCategoryId'] = migrateToId;
-        data.transactions[i] = TransactionRecord.fromJson(json);
+      if (t.categoryId != id && t.subCategoryId != id) continue;
+      final json = t.toJson();
+      if (cat.parentId == null) {
+        final sub = t.subCategoryId == null
+            ? null
+            : categoryById(t.subCategoryId);
+        if (t.subCategoryId == id) json['subCategoryId'] = null;
+        if (sub != null && sub.id != id && sub.parentId == id) {
+          if (target != null) {
+            // 二级分类挂到新的一级分类下，账单保持两级结构。
+            json['categoryId'] = target.id;
+            json['subCategoryId'] = sub.id;
+          } else {
+            // 二级分类升为一级，账单也随之落到一级分类。
+            json['categoryId'] = sub.id;
+            json['subCategoryId'] = null;
+          }
+        } else if (t.categoryId == id) {
+          json['categoryId'] = target?.id;
+        }
+      } else {
+        if (t.subCategoryId == id) {
+          if (target != null) {
+            json['categoryId'] = target.parentId;
+            json['subCategoryId'] = target.id;
+          } else {
+            json['categoryId'] = cat.parentId;
+            json['subCategoryId'] = null;
+          }
+        }
+        if (t.categoryId == id) {
+          // 容错：历史数据把二级分类 id 存进了 categoryId。
+          if (t.subCategoryId != null && t.subCategoryId != id) {
+            json['categoryId'] = cat.parentId;
+          } else if (target != null) {
+            json['categoryId'] = target.parentId;
+            json['subCategoryId'] = target.id;
+          } else {
+            json['categoryId'] = cat.parentId;
+            json['subCategoryId'] = null;
+          }
+        }
       }
+      data.transactions[i] = TransactionRecord.fromJson(json);
     }
     if (cat.parentId == null) {
-      // 子分类迁移到新父级或变为一级
+      // 子分类迁移到新的一级父分类，或升为一级分类。
       for (var i = 0; i < data.categories.length; i++) {
         final c = data.categories[i];
         if (c.parentId == id) {
           data.categories[i] = c.copyWith(
-            parentId: migrateToId,
-            clearParent: migrateToId == null,
+            parentId: target?.id,
+            clearParent: target == null,
             updatedAt: nowMs(),
           );
         }
@@ -1027,6 +1139,26 @@ class AppState extends ChangeNotifier {
     data.templates.removeWhere(
       (t) => t.categoryId == id || t.subCategoryId == id,
     );
+    // 依赖已删除分类的周期计划自动停用，避免继续生成无分类账单。
+    for (var i = 0; i < data.recurringPlans.length; i++) {
+      final p = data.recurringPlans[i];
+      if (p.categoryId == id || p.subCategoryId == id) {
+        data.recurringPlans[i] = p.copyWith(
+          isEnabled: false,
+          updatedAt: nowMs(),
+        );
+      }
+    }
+    // 分期计划的分类是可选字段，清除失效引用即可。
+    for (var i = 0; i < data.installmentPlans.length; i++) {
+      final p = data.installmentPlans[i];
+      if (p.categoryId == id) {
+        final json = p.toJson();
+        json['categoryId'] = null;
+        json['updatedAt'] = nowMs();
+        data.installmentPlans[i] = InstallmentPlan.fromJson(json);
+      }
+    }
     _changed();
   }
 
@@ -1293,31 +1425,31 @@ class AppState extends ChangeNotifier {
   }
 
   /// 本月已用预算（本位币分）
-  int budgetSpentCents(CategoryBudget budget, DateTime month) {
+  int budgetSpentCents(
+    CategoryBudget budget,
+    DateTime month, {
+    bool excludeHiddenAccounts = false,
+  }) {
     final range = monthRange(month);
-    int spent;
+    final breakdown = categoryExpenseBreakdown(
+      range.start,
+      range.end,
+      bookId: budget.bookId,
+      excludeNoBudget: true,
+      excludeHiddenAccounts: excludeHiddenAccounts,
+    );
     if (budget.categoryId == null) {
-      final breakdown = categoryExpenseBreakdown(
-        range.start,
-        range.end,
-        bookId: budget.bookId,
-        excludeNoBudget: true,
-      );
-      spent = breakdown.values.fold(0, (a, b) => a + b);
-    } else {
-      final breakdown = categoryExpenseBreakdown(
-        range.start,
-        range.end,
-        bookId: budget.bookId,
-        excludeNoBudget: true,
-      );
-      spent = breakdown[budget.categoryId] ?? 0;
+      return breakdown.values.fold(0, (a, b) => a + b);
     }
-    return spent;
+    return breakdown[budget.categoryId] ?? 0;
   }
 
   /// 预算额度（含结转）。结转会把过去最多 12 个月的未用额度带入。
-  int budgetEffectiveLimitCents(CategoryBudget budget, DateTime month) {
+  int budgetEffectiveLimitCents(
+    CategoryBudget budget,
+    DateTime month, {
+    bool excludeHiddenAccounts = false,
+  }) {
     var limit = budget.amountCents;
     if (!budget.rollover) return limit;
     final created = DateTime.fromMillisecondsSinceEpoch(budget.createdAt);
@@ -1326,7 +1458,11 @@ class AppState extends ChangeNotifier {
       final prev = DateTime(month.year, month.month - i, 1);
       // 预算创建之前的月份不参与结转
       if (prev.isBefore(createdMonth)) break;
-      final spent = budgetSpentCents(budget, prev);
+      final spent = budgetSpentCents(
+        budget,
+        prev,
+        excludeHiddenAccounts: excludeHiddenAccounts,
+      );
       final leftover = budget.amountCents - spent;
       if (leftover > 0) limit += leftover;
     }

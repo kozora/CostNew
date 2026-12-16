@@ -65,6 +65,8 @@ class SmartPrefill {
       id: '',
       bookId: appState.currentBookId,
       type: effective.type,
+      currency: appState.currentBook.currency,
+      exchangeRate: 1.0,
       // ParsedBill.amountCents 是实付金额；TransactionRecord.amountCents 是优惠前金额
       amountCents:
           amountCents ??

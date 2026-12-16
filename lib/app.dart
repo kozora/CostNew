@@ -61,6 +61,8 @@ class _RootGateState extends State<_RootGate> with WidgetsBindingObserver {
   bool _authInProgress = false;
   bool _quickOpenDone = false;
   bool _hadExternalIntent = false;
+  Uri? _pendingUri;
+  Map<String, dynamic>? _pendingShared;
   StreamSubscription<Uri>? _linkSub;
   AppState? _boundApp;
 
@@ -85,17 +87,12 @@ class _RootGateState extends State<_RootGate> with WidgetsBindingObserver {
     app.navRequest.addListener(_onNavRequest);
     _hadExternalIntent = false;
 
-    // Deep links (icost://...)
+    // Deep links (icost://...)：应用锁未解开前先暂存，解锁后再处理。
     try {
       final links = AppLinks();
       final initial = await links.getInitialLink();
-      if (initial != null) {
-        _hadExternalIntent = true;
-        app.handleDeepLink(initial);
-      }
-      _linkSub = links.uriLinkStream.listen((uri) {
-        app.handleDeepLink(uri);
-      });
+      if (initial != null) _handleIncomingUri(initial);
+      _linkSub = links.uriLinkStream.listen(_handleIncomingUri);
     } catch (_) {}
 
     // Android 分享图片/文本
@@ -110,7 +107,6 @@ class _RootGateState extends State<_RootGate> with WidgetsBindingObserver {
         'getInitialShared',
       );
       if (initialShared is Map && initialShared.isNotEmpty) {
-        _hadExternalIntent = true;
         _handleShared(Map<dynamic, dynamic>.from(initialShared));
       }
     } catch (_) {}
@@ -120,11 +116,48 @@ class _RootGateState extends State<_RootGate> with WidgetsBindingObserver {
       await _tryUnlock();
     } else {
       _unlocked = true;
+      _flushPendingExternal();
       _maybeQuickOpen();
     }
   }
 
+  void _handleIncomingUri(Uri uri) {
+    _hadExternalIntent = true;
+    if (!_unlocked) {
+      _pendingUri = uri;
+      return;
+    }
+    context.read<AppState>().handleDeepLink(uri);
+  }
+
   void _handleShared(Map<dynamic, dynamic> map) {
+    _hadExternalIntent = true;
+    if (!_unlocked) {
+      _pendingShared = Map<String, dynamic>.from(map);
+      return;
+    }
+    _handleSharedNow(map);
+  }
+
+  /// 解锁后补处理锁屏期间收到的外部唤起（链接、分享）。
+  void _flushPendingExternal() {
+    if (!_unlocked) return;
+    final app = context.read<AppState>();
+    final uri = _pendingUri;
+    _pendingUri = null;
+    if (uri != null) {
+      _hadExternalIntent = true;
+      app.handleDeepLink(uri);
+    }
+    final shared = _pendingShared;
+    _pendingShared = null;
+    if (shared != null) {
+      _hadExternalIntent = true;
+      _handleSharedNow(shared);
+    }
+  }
+
+  void _handleSharedNow(Map<dynamic, dynamic> map) {
     final app = context.read<AppState>();
     final imagePath = map['imagePath']?.toString() ?? '';
     final text = map['text']?.toString() ?? '';
@@ -218,8 +251,11 @@ class _RootGateState extends State<_RootGate> with WidgetsBindingObserver {
       }
       final ok = await auth.authenticate(localizedReason: '验证身份以解锁 iCost');
       if (ok) {
-        if (mounted) setState(() => _unlocked = true);
-        _maybeQuickOpen();
+        if (mounted) {
+          setState(() => _unlocked = true);
+          _flushPendingExternal();
+          _maybeQuickOpen();
+        }
       }
     } catch (e) {
       _showMessage('生物识别不可用：$e');
@@ -231,7 +267,9 @@ class _RootGateState extends State<_RootGate> with WidgetsBindingObserver {
   Future<void> _disableLock() async {
     final app = context.read<AppState>();
     await app.updateSettings(app.settings.copyWith(biometricLock: false));
-    if (mounted) setState(() => _unlocked = true);
+    if (!mounted) return;
+    setState(() => _unlocked = true);
+    _flushPendingExternal();
   }
 
   @override

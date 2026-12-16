@@ -109,6 +109,9 @@ List<String> _invalidRefs(AppState app, Template t) {
 
 bool _needsEditor(AppState app, Template t) {
   if (t.amountCents <= 0) return true;
+  if (t.type == TxType.expense && t.discountCents > t.amountCents) {
+    return true;
+  }
   if (t.type == TxType.transfer) {
     return t.fromAccountId == null ||
         t.fromAccountId!.isEmpty ||
@@ -500,6 +503,10 @@ class _TemplateEditorDialogState extends State<_TemplateEditorDialog> {
       _type = next;
       _categoryId = null;
       _subCategoryId = null;
+      if (next != TxType.expense) {
+        _claim = false;
+        _discountCtrl.clear();
+      }
     });
   }
 
@@ -564,10 +571,16 @@ class _TemplateEditorDialogState extends State<_TemplateEditorDialog> {
       setState(() => _error = '金额格式不正确');
       return;
     }
-    final discountText = _discountCtrl.text.trim();
+    final discountText = _type == TxType.expense
+        ? _discountCtrl.text.trim()
+        : '';
     final discount = discountText.isEmpty ? 0 : parseMoneyToCents(discountText);
     if (discount == null) {
       setState(() => _error = '优惠金额格式不正确');
+      return;
+    }
+    if (_type == TxType.expense && amount > 0 && discount > amount) {
+      setState(() => _error = '优惠金额不能超过模板金额');
       return;
     }
     final tags = _tagsCtrl.text
@@ -590,10 +603,10 @@ class _TemplateEditorDialogState extends State<_TemplateEditorDialog> {
         subCategoryId: isTransfer ? null : _subCategoryId,
         note: _noteCtrl.text.trim(),
         tags: tags,
-        discountCents: discount,
+        discountCents: _type == TxType.expense ? discount : 0,
         noBudget: _noBudget,
         noCount: _noCount,
-        claim: _claim,
+        claim: _type == TxType.expense && _claim,
       );
     } else {
       final t = widget.template!;
@@ -612,10 +625,10 @@ class _TemplateEditorDialogState extends State<_TemplateEditorDialog> {
           subCategoryId: isTransfer ? null : _subCategoryId,
           note: _noteCtrl.text.trim(),
           tags: tags,
-          discountCents: discount,
+          discountCents: _type == TxType.expense ? discount : 0,
           noBudget: _noBudget,
           noCount: _noCount,
-          claim: _claim,
+          claim: _type == TxType.expense && _claim,
           createdAt: t.createdAt,
           updatedAt: t.updatedAt,
         ),
@@ -665,7 +678,9 @@ class _TemplateEditorDialogState extends State<_TemplateEditorDialog> {
               const SizedBox(height: 12),
               TextField(
                 controller: _amountCtrl,
-                keyboardType: TextInputType.number,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 decoration: const InputDecoration(
                   labelText: '金额（可空，留空或 0 记账时再填）',
                   hintText: '0.00',
@@ -715,21 +730,24 @@ class _TemplateEditorDialogState extends State<_TemplateEditorDialog> {
                   hintText: '多个标签用逗号分隔',
                 ),
               ),
-              if (!isTransfer) ...[
+              if (_type == TxType.expense) ...[
                 const SizedBox(height: 8),
                 TextField(
                   controller: _discountCtrl,
-                  keyboardType: TextInputType.number,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   decoration: const InputDecoration(labelText: '优惠（元）'),
                 ),
               ],
               const SizedBox(height: 4),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('待报销'),
-                value: _claim,
-                onChanged: (v) => setState(() => _claim = v),
-              ),
+              if (_type == TxType.expense)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('待报销'),
+                  value: _claim,
+                  onChanged: (v) => setState(() => _claim = v),
+                ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('不计预算'),

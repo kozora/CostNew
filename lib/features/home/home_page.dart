@@ -196,10 +196,17 @@ class _HomeTabState extends State<HomeTab> {
     final app = context.read<AppState>();
     final needsEdit =
         t.amountCents <= 0 ||
+        (t.type == TxType.expense && t.discountCents > t.amountCents) ||
         (t.type == TxType.expense || t.type == TxType.income) &&
-            (t.categoryId == null || app.categoryById(t.categoryId) == null) ||
+            (t.categoryId == null ||
+                app.categoryById(t.categoryId) == null ||
+                t.accountId == null ||
+                app.accountById(t.accountId) == null) ||
         (t.type == TxType.transfer &&
-            (t.fromAccountId == null || t.toAccountId == null));
+            (t.fromAccountId == null ||
+                app.accountById(t.fromAccountId) == null ||
+                t.toAccountId == null ||
+                app.accountById(t.toAccountId) == null));
     if (needsEdit) {
       await _openEditor(_draftFromTemplate(t, app));
       return;
@@ -218,14 +225,7 @@ class _HomeTabState extends State<HomeTab> {
 
   bool _txVisible(TransactionRecord tx, AppState app) {
     if (app.settings.showHiddenAccounts) return true;
-    final ids = <String>{
-      if (tx.accountId != null) tx.accountId!,
-      if (tx.fromAccountId != null) tx.fromAccountId!,
-      if (tx.toAccountId != null) tx.toAccountId!,
-      ...tx.paymentParts.map((p) => p.accountId),
-    };
-    if (ids.isEmpty) return true;
-    return !ids.any((id) => app.accountById(id)?.isHidden ?? false);
+    return !app.transactionUsesHiddenAccount(tx);
   }
 
   ({int income, int expense}) _dayTotals(
@@ -280,7 +280,11 @@ class _HomeTabState extends State<HomeTab> {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final book = app.currentBook;
-    final summary = app.monthSummary(_month);
+    final excludeHidden = !app.settings.showHiddenAccounts;
+    final summary = app.monthSummary(
+      _month,
+      excludeHiddenAccounts: excludeHidden,
+    );
     final all = app
         .transactionsInMonth(_month)
         .where((t) => _txVisible(t, app))
@@ -713,8 +717,17 @@ class _HomeTabState extends State<HomeTab> {
     AppState app,
     CategoryBudget budget,
   ) {
-    final spent = app.budgetSpentCents(budget, _month);
-    final limit = app.budgetEffectiveLimitCents(budget, _month);
+    final excludeHidden = !app.settings.showHiddenAccounts;
+    final spent = app.budgetSpentCents(
+      budget,
+      _month,
+      excludeHiddenAccounts: excludeHidden,
+    );
+    final limit = app.budgetEffectiveLimitCents(
+      budget,
+      _month,
+      excludeHiddenAccounts: excludeHidden,
+    );
     final remain = limit - spent;
     final ratio = limit <= 0 ? 0.0 : (spent / limit).clamp(0.0, 1.0);
     final color = remain < 0

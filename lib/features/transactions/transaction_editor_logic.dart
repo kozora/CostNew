@@ -7,6 +7,19 @@ import '../../models/models.dart';
 int combinedPartsSumCents(Iterable<int> amounts) =>
     amounts.fold(0, (a, b) => a + b);
 
+/// 当前类型是否处于“组合支付”状态（仅支出支持）。
+bool editorCombinedActive(TxType type, bool combined) =>
+    type == TxType.expense && combined;
+
+/// 记账记录主账户：转账与组合支付不使用单一 accountId。
+String? editorPrimaryAccountId({
+  required TxType type,
+  required bool combined,
+  required String? accountId,
+}) => type == TxType.transfer || editorCombinedActive(type, combined)
+    ? null
+    : accountId;
+
 /// 编辑页实付金额：支出 = 金额 - 优惠。
 int editorPaidCents(int amountCents, int discountCents) {
   final v = amountCents - discountCents;
@@ -27,6 +40,7 @@ String? validateEditorFields({
   required int discountCents,
   required int feeCents,
   required bool hasDateTime,
+  String currency = 'CNY',
 }) {
   if (amountCents == null || amountCents <= 0) return '请输入大于 0 的金额';
   if (discountCents < 0) return '优惠金额不能为负';
@@ -62,7 +76,7 @@ String? validateEditorFields({
     final paid = editorPaidCents(amountCents, discountCents);
     final sum = combinedPartsSumCents(partAmounts);
     if (sum != paid) {
-      return '组合支付分项合计 ${formatMoney(sum)} 与实付金额 ${formatMoney(paid)} 不一致';
+      return '组合支付分项合计 ${formatMoney(sum, currency: currency)} 与实付金额 ${formatMoney(paid, currency: currency)} 不一致';
     }
     return null;
   }

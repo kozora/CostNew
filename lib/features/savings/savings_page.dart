@@ -169,7 +169,7 @@ class _SavingsGoalCard extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('删除存钱计划'),
-        content: Text('删除「${goal.name}」将同时删除其全部打卡记录，确定删除吗？'),
+        content: Text('删除「${goal.name}」将同时删除其全部打卡记录（已生成的转账账单会保留），确定删除吗？'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -303,19 +303,25 @@ class _SavingsGoalDialogState extends State<_SavingsGoalDialog> {
               const SizedBox(height: 8),
               TextField(
                 controller: _targetCtrl,
-                keyboardType: TextInputType.number,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 decoration: const InputDecoration(labelText: '目标金额（元）'),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: _initialCtrl,
-                keyboardType: TextInputType.number,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 decoration: const InputDecoration(labelText: '初始金额（元）'),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: _monthlyCtrl,
-                keyboardType: TextInputType.number,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 decoration: const InputDecoration(labelText: '月度计划（元）'),
               ),
             ],
@@ -352,6 +358,7 @@ class _CheckInDialog extends StatefulWidget {
 class _CheckInDialogState extends State<_CheckInDialog> {
   late final TextEditingController _amountCtrl;
   final _noteCtrl = TextEditingController();
+  String? _fromAccountId;
 
   @override
   void initState() {
@@ -370,6 +377,17 @@ class _CheckInDialogState extends State<_CheckInDialog> {
     super.dispose();
   }
 
+  Future<void> _pickFromAccount() async {
+    final res = await pickAccountSheet(
+      context,
+      selectedId: _fromAccountId,
+      allowNone: true,
+      title: '选择转出账户（可选）',
+    );
+    if (!mounted || res == null) return;
+    setState(() => _fromAccountId = res.id);
+  }
+
   void _save() {
     final app = context.read<AppState>();
     final cents = parseMoneyToCents(_amountCtrl.text);
@@ -382,6 +400,7 @@ class _CheckInDialogState extends State<_CheckInDialog> {
         goalId: widget.goal.id,
         amountCents: cents,
         note: _noteCtrl.text.trim(),
+        fromAccountId: _fromAccountId,
       );
       Navigator.of(context).pop();
       _snack(
@@ -395,6 +414,7 @@ class _CheckInDialogState extends State<_CheckInDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final from = context.watch<AppState>().accountById(_fromAccountId);
     return AlertDialog(
       title: Text('打卡 · ${widget.goal.name}'),
       content: SizedBox(
@@ -404,8 +424,22 @@ class _CheckInDialogState extends State<_CheckInDialog> {
           children: [
             TextField(
               controller: _amountCtrl,
-              keyboardType: TextInputType.number,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: const InputDecoration(labelText: '存入金额（元）'),
+            ),
+            const SizedBox(height: 8),
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: _pickFromAccount,
+              child: InputDecorator(
+                decoration: const InputDecoration(
+                  labelText: '转出账户（可选）',
+                  suffixIcon: Icon(Icons.chevron_right),
+                ),
+                child: Text(from?.name ?? '不选则只记录打卡，不生成转账账单'),
+              ),
             ),
             const SizedBox(height: 8),
             TextField(

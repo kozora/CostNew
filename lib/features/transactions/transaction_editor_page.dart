@@ -63,10 +63,14 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
   bool _noCount = false;
   ClaimStatus _claimStatus = ClaimStatus.none;
   bool _combined = false;
+  bool _submitted = false;
   final List<_PartRow> _partRows = [];
 
   bool get _isExisting =>
       widget.initial != null && widget.initial!.id.isNotEmpty;
+
+  /// 只有支出才支持组合支付；切换类型后不能沿用残留的 `_combined`。
+  bool get _isCombinedExpense => editorCombinedActive(_type, _combined);
 
   @override
   void initState() {
@@ -256,8 +260,13 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
           );
         }
       } else {
-        if (_accountId == null && _partRows.isNotEmpty) {
-          _accountId = _partRows.first.accountId;
+        if (_accountId == null) {
+          for (final row in _partRows) {
+            if (row.accountId != null) {
+              _accountId = row.accountId;
+              break;
+            }
+          }
         }
       }
     });
@@ -374,10 +383,13 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
   // ---------------------------------------------------------------------------
 
   void _save() {
+    if (_submitted) return;
     final app = context.read<AppState>();
     final init = widget.initial;
-    if (_isExisting && app.refundsFor(init!.id).isNotEmpty) {
-      _snack('退款已入账，取消退款后可修改');
+    if (_isExisting &&
+        (app.refundsFor(init!.id).isNotEmpty ||
+            app.reimbursementsFor(init.id).isNotEmpty)) {
+      _snack('退款或报销已入账，取消退款/报销后可修改');
       return;
     }
     _flushTagInput();
@@ -395,7 +407,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
       accountId: _accountId,
       fromAccountId: _fromAccountId,
       toAccountId: _toAccountId,
-      combined: _type == TxType.expense && _combined,
+      combined: _isCombinedExpense,
       partAmounts: _partRows
           .map((r) => parseMoneyToCents(r.amountCtrl.text) ?? 0)
           .toList(),
@@ -403,11 +415,13 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
       discountCents: discount,
       feeCents: fee,
       hasDateTime: true,
+      currency: _currency,
     );
     if (err != null) {
       _snack(err);
       return;
     }
+    _submitted = true;
     final rec = _buildRecord(app);
     if (_isExisting) {
       app.updateTransaction(rec);
@@ -431,9 +445,15 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
     final fee = _type == TxType.transfer
         ? (parseMoneyToCents(_feeCtrl.text) ?? 0)
         : 0;
+    final sameCurrencyAsInitial =
+        init != null && init.currency.toUpperCase() == _currency.toUpperCase();
     final rate = _currency.toUpperCase() == book.currency.toUpperCase()
         ? 1.0
-        : app.exchangeRateFor(_currency, book.currency);
+        : (sameCurrencyAsInitial &&
+                  init.exchangeRate != null &&
+                  init.exchangeRate! > 0
+              ? init.exchangeRate!
+              : app.exchangeRateFor(_currency, book.currency));
     final locText = _locationNameCtrl.text.trim();
     final hasCoords = _latitude != null && _longitude != null;
 
@@ -445,9 +465,11 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
     json['amountCents'] = amountCents;
     json['currency'] = _currency;
     json['exchangeRate'] = rate;
-    json['accountId'] = (_type == TxType.transfer || _combined)
-        ? null
-        : _accountId;
+    json['accountId'] = editorPrimaryAccountId(
+      type: _type,
+      combined: _combined,
+      accountId: _accountId,
+    );
     json['fromAccountId'] = _type == TxType.transfer ? _fromAccountId : null;
     json['toAccountId'] = _type == TxType.transfer ? _toAccountId : null;
     if (_type != TxType.transfer) json['transferAmountCents'] = null;
@@ -466,7 +488,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
     json['latitude'] = _latitude;
     json['longitude'] = _longitude;
     json['imagePaths'] = List<String>.from(_imagePaths);
-    json['paymentParts'] = (_type == TxType.expense && _combined)
+    json['paymentParts'] = _isCombinedExpense
         ? _partRows
               .map(
                 (r) => {
@@ -516,6 +538,10 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
   }
 
   Future<void> _saveAsTemplate() async {
+    if (_isCombinedExpense) {
+      _snack('组合支付账单不能直接存为模板，请先关闭组合支付后再试');
+      return;
+    }
     final nameCtrl = TextEditingController();
     final name = await showDialog<String>(
       context: context,
@@ -548,7 +574,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
       type: _type,
       amountCents: parseMoneyToCents(_amountCtrl.text) ?? 0,
       currency: _currency,
-      accountId: _type == TxType.transfer || _combined ? null : _accountId,
+      accountId: _type == TxType.transfer ? null : _accountId,
       fromAccountId: _type == TxType.transfer ? _fromAccountId : null,
       toAccountId: _type == TxType.transfer ? _toAccountId : null,
       categoryId: _type == TxType.transfer ? null : _categoryId,
@@ -703,11 +729,12 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
     TransactionRecord tx,
   ) async {
     final already = app.reimbursedCentsFor(tx.id);
-    var initialAmount = tx.amountCents - already;
-    if (initialAmount <= 0) initialAmount = tx.amountCents;
-    final amountCtrl = TextEditingController(
-      text: centsToEditable(initialAmount),
-    );
+    final remaining = tx.amountCents - already;
+    if (remaining <= 0) {
+      _snack('该账单已全额报销，无需重复报销');
+      return;
+    }
+    final amountCtrl = TextEditingController(text: centsToEditable(remaining));
     final noteCtrl = TextEditingController();
     String? accountId;
     DateTime dateTime = DateTime.now();
@@ -790,6 +817,13 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
                     final cents = parseMoneyToCents(amountCtrl.text);
                     if (cents == null || cents <= 0) {
                       setDialogState(() => error = '请输入大于 0 的报销金额');
+                      return;
+                    }
+                    if (cents > remaining) {
+                      setDialogState(
+                        () => error =
+                            '报销金额不能超过剩余可报销金额 ${formatMoney(remaining, currency: tx.currency)}',
+                      );
                       return;
                     }
                     if (accountId == null) {
@@ -902,7 +936,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
     );
   }
 
-  Widget _lockedBanner() {
+  Widget _lockedBanner(String message) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
@@ -911,7 +945,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
-        '退款已入账，取消退款后可修改',
+        message,
         style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer),
       ),
     );
@@ -989,7 +1023,9 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
         ),
         Padding(
           padding: const EdgeInsets.only(top: 4),
-          child: Text('实付 ${formatMoney(editorPaidCents(amount, discount))}'),
+          child: Text(
+            '实付 ${formatMoney(editorPaidCents(amount, discount), currency: _currency)}',
+          ),
         ),
       ],
       if (_type == TxType.transfer) ...[
@@ -1074,7 +1110,8 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
       ]);
     }
     return _card('账户', [
-      if (!_combined) _accountTile(app, '账户', _accountId, _pickAccount),
+      if (!_isCombinedExpense)
+        _accountTile(app, '账户', _accountId, _pickAccount),
       if (_type == TxType.expense)
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -1083,7 +1120,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
           value: _combined,
           onChanged: _toggleCombined,
         ),
-      if (_type == TxType.expense && _combined) ..._buildCombinedRows(app),
+      if (_isCombinedExpense) ..._buildCombinedRows(app),
     ]);
   }
 
@@ -1139,7 +1176,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
           ),
           const Spacer(),
           Text(
-            '合计 ${formatMoney(sum)} / 实付 ${formatMoney(paid)}',
+            '合计 ${formatMoney(sum, currency: _currency)} / 实付 ${formatMoney(paid, currency: _currency)}',
             style: TextStyle(
               color: ok ? null : Theme.of(context).colorScheme.error,
             ),
@@ -1381,15 +1418,22 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
     List<TransactionRecord> reimbs,
   ) {
     final reimbursed = app.reimbursedCentsFor(tx.id);
+    final remaining = tx.amountCents - reimbursed;
     return _card('报销', [
       Text('已报销金额 ${formatMoney(reimbursed, currency: tx.currency)}'),
       const SizedBox(height: 6),
       Row(
         children: [
-          FilledButton.tonal(
-            onPressed: () => _openReimbursementDialog(app, tx),
-            child: const Text('报销'),
-          ),
+          if (remaining > 0)
+            FilledButton.tonal(
+              onPressed: () => _openReimbursementDialog(app, tx),
+              child: const Text('报销'),
+            )
+          else
+            Text(
+              '已全额报销',
+              style: TextStyle(color: Theme.of(context).colorScheme.primary),
+            ),
           if (reimbs.isNotEmpty) ...[
             const SizedBox(width: 8),
             TextButton(
@@ -1423,7 +1467,8 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
     final reimbs = isExisting
         ? app.reimbursementsFor(init!.id)
         : const <TransactionRecord>[];
-    final lockedByRefund = isExisting && refunds.isNotEmpty;
+    final lockedByRefund =
+        isExisting && (refunds.isNotEmpty || reimbs.isNotEmpty);
     final showClaimOps =
         isExisting &&
         curTx != null &&
@@ -1451,7 +1496,12 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
-          if (lockedByRefund) _lockedBanner(),
+          if (lockedByRefund)
+            _lockedBanner(
+              refunds.isNotEmpty && reimbs.isNotEmpty
+                  ? '退款与报销已入账，取消退款/报销后可修改'
+                  : (reimbs.isNotEmpty ? '报销已入账，取消报销后可修改' : '退款已入账，取消退款后可修改'),
+            ),
           IgnorePointer(
             ignoring: lockedByRefund,
             child: Column(
