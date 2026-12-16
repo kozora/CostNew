@@ -385,18 +385,18 @@ class _BookEditorDialogState extends State<_BookEditorDialog> {
                     borderRadius: BorderRadius.circular(8),
                     onTap: () => setState(() => _icon = ic),
                     child: Container(
-                      width: 36,
-                      height: 36,
+                      width: 44,
+                      height: 44,
                       decoration: BoxDecoration(
                         color: selected
                             ? scheme.primaryContainer
                             : scheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(10),
                         border: selected
                             ? Border.all(color: scheme.primary, width: 1.5)
                             : null,
                       ),
-                      child: Icon(iconFor(ic), size: 20),
+                      child: Icon(iconFor(ic), size: 22),
                     ),
                   );
                 }).toList(),

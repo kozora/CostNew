@@ -51,19 +51,50 @@ const Map<String, IconData> kIconMap = {
   'help_outline': Icons.help_outline,
 };
 
-IconData iconFor(String? name) => kIconMap[name] ?? Icons.category;
+/// Common names used by older backups / imports → canonical keys in [kIconMap].
+const Map<String, String> kIconAliases = {
+  'car': 'local_taxi',
+  'taxi': 'local_taxi',
+  'bus': 'directions_bus',
+  'food': 'restaurant',
+  'coffee': 'local_cafe',
+  'shopping': 'shopping_bag',
+  'bank': 'account_balance',
+  'cash': 'payments',
+  'salary': 'work',
+  'education': 'school',
+  'medical': 'medical_services',
+  'travel': 'flight',
+  'entertainment': 'movie',
+  'bill': 'receipt_long',
+  'sport': 'fitness_center',
+};
 
+/// Resolve an icon name with common aliases; unknown values fall back to [fallback].
+IconData iconFor(String? name, {String fallback = 'category'}) {
+  final key = name?.trim();
+  final canonical = key == null || key.isEmpty
+      ? fallback
+      : (kIconMap.containsKey(key) ? key : (kIconAliases[key] ?? fallback));
+  return kIconMap[canonical] ?? kIconMap[fallback] ?? Icons.category;
+}
+
+/// Every icon key in [kIconMap] is selectable in every picker.
 const List<String> kSelectableIcons = [
   'restaurant',
   'local_cafe',
   'fastfood',
   'directions_bus',
   'local_taxi',
+  'directions_subway',
+  'train',
+  'flight',
   'shopping_bag',
   'shopping_cart',
   'store',
   'checkroom',
   'home',
+  'house',
   'bolt',
   'water_drop',
   'wifi',
@@ -85,6 +116,9 @@ const List<String> kSelectableIcons = [
   'account_balance_wallet',
   'credit_card',
   'payments',
+  'wallet',
+  'currency_exchange',
+  'attach_money',
   'trending_up',
   'receipt_long',
   'more_horiz',
@@ -93,6 +127,8 @@ const List<String> kSelectableIcons = [
   'supervisor_account',
   'child_care',
   'celebration',
+  'menu',
+  'help_outline',
 ];
 
 const List<int> kSelectableColors = [

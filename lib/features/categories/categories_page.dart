@@ -70,23 +70,27 @@ class _CategoriesPageState extends State<CategoriesPage> {
                   runSpacing: 6,
                   children: kSelectableIcons.map((n) {
                     final selected = icon == n;
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => setDlg(() => icon = n),
-                      child: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? Theme.of(ctx).colorScheme.primaryContainer
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
+                    return SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => setDlg(() => icon = n),
+                        child: Container(
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
                             color: selected
-                                ? Theme.of(ctx).colorScheme.primary
-                                : Colors.black12,
+                                ? Theme.of(ctx).colorScheme.primaryContainer
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: selected
+                                  ? Theme.of(ctx).colorScheme.primary
+                                  : Colors.black12,
+                            ),
                           ),
+                          child: Icon(iconFor(n), size: 20),
                         ),
-                        child: Icon(iconFor(n), size: 18),
                       ),
                     );
                   }).toList(),
