@@ -29,19 +29,20 @@ List<MapEntry<String, int>> sortExpenseBreakdown(Map<String, int> breakdown) {
   return list;
 }
 
+/// 图表配色（2026-12 视觉升级）：低饱和现代色板，替代 Material 原色。
 const List<int> _kCategoryPalette = [
-  0xFF4CAF50,
-  0xFF2196F3,
-  0xFFFF9800,
-  0xFF9C27B0,
-  0xFFF44336,
-  0xFF00BCD4,
-  0xFF795548,
-  0xFFE91E63,
-  0xFF3F51B5,
-  0xFF009688,
-  0xFFFFC107,
-  0xFFFF5722,
+  0xFF2A9D72, // emerald
+  0xFF5B8DEF, // blue
+  0xFFE8A33D, // amber
+  0xFF9D6BF5, // violet
+  0xFFE4577E, // rose
+  0xFF2AA8A0, // teal
+  0xFF8D6E63, // brown
+  0xFFEF5DA8, // pink
+  0xFF5C6BC0, // indigo
+  0xFF009688, // green-teal
+  0xFFF2C94C, // yellow
+  0xFFFF7043, // coral
 ];
 
 class _StatsPageState extends State<StatsPage> {
@@ -86,32 +87,65 @@ class _StatsPageState extends State<StatsPage> {
   Widget _buildMonthSwitcher() {
     return Row(
       children: [
-        IconButton(
-          tooltip: '上一月',
-          onPressed: () => _shiftMonth(-1),
-          icon: const Icon(Icons.chevron_left),
-        ),
+        _arrowChip(Icons.chevron_left, () => _shiftMonth(-1)),
         Expanded(
           child: Center(
             child: Text(
               formatMonth(_month),
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ),
-        IconButton(
-          tooltip: '下一月',
-          onPressed: () => _shiftMonth(1),
-          icon: const Icon(Icons.chevron_right),
-        ),
-        TextButton(
-          onPressed: () {
-            final now = DateTime.now();
-            setState(() => _month = DateTime(now.year, now.month, 1));
-          },
-          child: const Text('本月'),
+        _arrowChip(Icons.chevron_right, () => _shiftMonth(1)),
+        const SizedBox(width: 6),
+        Material(
+          color: Theme.of(context)
+              .colorScheme
+              .primary
+              .withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(999),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: () {
+              final now = DateTime.now();
+              setState(() => _month = DateTime(now.year, now.month, 1));
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Text(
+                '本月',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
+            ),
+          ),
         ),
       ],
+    );
+  }
+
+  Widget _arrowChip(IconData icon, VoidCallback onTap) {
+    return Material(
+      color: Theme.of(context)
+          .colorScheme
+          .surfaceContainerHighest
+          .withValues(alpha: 0.7),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: 32,
+          height: 32,
+          child: Icon(icon, size: 18),
+        ),
+      ),
     );
   }
 
